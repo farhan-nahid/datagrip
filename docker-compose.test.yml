@@ -1,0 +1,50 @@
+services:
+  postgres-test:
+    image: postgres:18-alpine
+    container_name: datagrip_test_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dg_test
+      POSTGRES_PASSWORD: dg_test_password
+      POSTGRES_DB: dg_main
+    ports:
+      - "127.0.0.1:54329:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dg_test -d dg_main"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  mysql-test:
+    image: mysql:8.4
+    container_name: datagrip_test_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: dg_root_password
+      MYSQL_USER: dg_test
+      MYSQL_PASSWORD: dg_test_password
+      MYSQL_DATABASE: dg_main
+    ports:
+      - "127.0.0.1:33069:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pdg_root_password"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mariadb-test:
+    image: mariadb:11
+    container_name: datagrip_test_mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: dg_root_password
+      MARIADB_USER: dg_test
+      MARIADB_PASSWORD: dg_test_password
+      MARIADB_DATABASE: dg_main
+    ports:
+      - "127.0.0.1:33079:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
