@@ -74,7 +74,7 @@ export const APP_THEMES: Record<AppTheme, ThemeDefinition> = {
       keyword: "CF8E6D",
       string: "6AAB73",
       number: "2AACB8",
-      comment: "7A7E85",
+      comment: "9297A0",
       type: "C77DBB",
     },
   },

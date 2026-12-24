@@ -4,6 +4,9 @@ test.describe("Cross-browser database workflow", () => {
   test("connects to PostgreSQL, executes SQL, and renders results", async ({ page }) => {
     const connectionName = `Cross Browser PG ${Date.now()}`;
     await page.goto("/");
+    await expect(page.locator(".monaco-editor").first()).toBeVisible({
+      timeout: 20_000,
+    });
 
     await page.getByRole("button", { name: "Add Data Source" }).click();
     const dialog = page.getByRole("dialog");
@@ -24,7 +27,8 @@ test.describe("Cross-browser database workflow", () => {
     const editor = page.locator(".monaco-editor .view-lines").first();
     await expect(editor).toBeVisible({ timeout: 20_000 });
     await editor.click();
-    await page.keyboard.press("Control+A");
+    const isMac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.userAgent));
+    await page.keyboard.press(isMac ? "Meta+A" : "Control+A");
     await page.keyboard.press("Backspace");
     await page.keyboard.type("SELECT 1 AS cross_browser;");
 
