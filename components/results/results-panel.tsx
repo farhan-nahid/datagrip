@@ -1,6 +1,5 @@
-"use client"
+"use client";
 
-import * as React from "react"
 import {
   AlertCircle,
   CheckCircle2,
@@ -12,23 +11,31 @@ import {
   Trash2,
   Workflow,
   X,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { DataGrid } from "@/components/results/data-grid"
-import { ExplainPlanView } from "@/components/results/explain-plan-view"
-import { EngineIcon } from "@/components/shared/db-icon"
-import { cn } from "@/lib/utils"
-import { useConnectionStore } from "@/stores/connection-store"
-import { useEditorStore } from "@/stores/editor-store"
-import { useWorkspaceStore, type BottomPanelTab } from "@/stores/workspace-store"
+} from "lucide-react";
+import type * as React from "react";
+import { DataGrid } from "@/components/results/data-grid";
+import { ExplainPlanView } from "@/components/results/explain-plan-view";
+import { EngineIcon } from "@/components/shared/db-icon";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { cn } from "@/lib/utils";
+import { useConnectionStore } from "@/stores/connection-store";
+import { useEditorStore } from "@/stores/editor-store";
+import { type BottomPanelTab, useWorkspaceStore } from "@/stores/workspace-store";
 
 export function ResultsPanel() {
-  const { activeBottomTab, setActiveBottomTab, setShowResultsPanel } = useWorkspaceStore()
-  const { activeResult, activeExplainPlan, outputLogs, messages, clearOutput } = useEditorStore()
-  const { connections, toggleConnectionStatus } = useConnectionStore()
+  const { activeBottomTab, setActiveBottomTab, setShowResultsPanel } =
+    useWorkspaceStore();
+  const { activeResult, activeExplainPlan, outputLogs, messages, clearOutput } =
+    useEditorStore();
+  const { connections, toggleConnectionStatus } = useConnectionStore();
 
-  const tabs: { id: BottomPanelTab; label: string; badge?: string | number; icon: React.ReactNode }[] = [
+  const tabs: {
+    id: BottomPanelTab;
+    label: string;
+    badge?: string | number;
+    icon: React.ReactNode;
+  }[] = [
     {
       id: "results",
       label: "Results",
@@ -57,15 +64,15 @@ export function ResultsPanel() {
       badge: messages.length > 0 ? messages.length : undefined,
       icon: <Info className="size-3.5" />,
     },
-  ]
+  ];
 
   return (
-    <div className="flex h-full flex-col bg-ide-surface">
+    <div className="bg-ide-surface flex h-full flex-col">
       {/* Bottom Panel Tab Bar */}
-      <div className="flex h-7 shrink-0 items-center justify-between border-b border-ide-border bg-ide-panel px-2">
+      <div className="border-ide-border bg-ide-panel flex h-7 shrink-0 items-center justify-between border-b px-2">
         <div className="flex h-full items-center gap-0.5">
           {tabs.map((tab) => {
-            const active = activeBottomTab === tab.id
+            const active = activeBottomTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -74,20 +81,22 @@ export function ResultsPanel() {
                 className={cn(
                   "relative flex h-full items-center gap-1.5 px-2.5 text-xs transition-colors",
                   active
-                    ? "bg-ide-surface font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-ide-hover hover:text-foreground"
+                    ? "bg-ide-surface text-foreground font-medium"
+                    : "text-muted-foreground hover:bg-ide-hover hover:text-foreground",
                 )}
               >
-                {active && <span className="absolute inset-x-0 top-0 h-[2px] bg-ide-accent" />}
+                {active && (
+                  <span className="bg-ide-accent absolute inset-x-0 top-0 h-[2px]" />
+                )}
                 {tab.icon}
                 <span>{tab.label}</span>
                 {tab.badge !== undefined && (
-                  <span className="rounded-[2px] bg-muted px-1 font-mono text-[10px] text-muted-foreground">
+                  <span className="bg-muted text-muted-foreground rounded-[2px] px-1 font-mono text-[10px]">
                     {tab.badge}
                   </span>
                 )}
               </button>
-            )
+            );
           })}
         </div>
 
@@ -97,7 +106,7 @@ export function ResultsPanel() {
               variant="ghost"
               size="icon-xs"
               onClick={clearOutput}
-              className="size-5 rounded-[3px] text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
               title="Clear Output"
             >
               <Trash2 className="size-3" />
@@ -107,7 +116,7 @@ export function ResultsPanel() {
             variant="ghost"
             size="icon-xs"
             onClick={() => setShowResultsPanel(false)}
-            className="size-5 rounded-[3px] text-muted-foreground hover:text-foreground"
+            className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
             title="Hide Panel"
           >
             <X className="size-3" />
@@ -124,31 +133,33 @@ export function ResultsPanel() {
         {activeBottomTab === "output" && (
           <ScrollArea className="h-full p-2 font-mono text-[11px]">
             {outputLogs.length === 0 ? (
-              <div className="py-6 text-center text-muted-foreground">No output logs yet.</div>
+              <div className="text-muted-foreground py-6 text-center">
+                No output logs yet.
+              </div>
             ) : (
               <div className="space-y-1.5">
                 {outputLogs.map((log) => (
                   <div
                     key={log.id}
-                    className="flex items-start gap-2 rounded-[3px] border border-ide-border/50 bg-ide-panel/40 px-2 py-1.5"
+                    className="border-ide-border/50 bg-ide-panel/40 flex items-start gap-2 rounded-[3px] border px-2 py-1.5"
                   >
                     {log.status === "error" ? (
-                      <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-ide-red" />
+                      <AlertCircle className="text-ide-red mt-0.5 size-3.5 shrink-0" />
                     ) : (
-                      <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-ide-green" />
+                      <CheckCircle2 className="text-ide-green mt-0.5 size-3.5 shrink-0" />
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                      <div className="text-muted-foreground flex items-center justify-between text-[10px]">
                         <span>
                           [{log.timestamp}] {log.connectionName}
                         </span>
                         <span>{log.durationMs} ms</span>
                       </div>
-                      <div className="truncate text-foreground/90">{log.sql}</div>
+                      <div className="text-foreground/90 truncate">{log.sql}</div>
                       <div
                         className={cn(
                           "mt-0.5",
-                          log.status === "error" ? "text-ide-red" : "text-ide-green"
+                          log.status === "error" ? "text-ide-red" : "text-ide-green",
                         )}
                       >
                         {log.summary}
@@ -167,13 +178,13 @@ export function ResultsPanel() {
               {connections.map((conn) => (
                 <div
                   key={conn.id}
-                  className="flex items-center justify-between rounded-[3px] border border-ide-border bg-ide-panel/50 px-3 py-1.5"
+                  className="border-ide-border bg-ide-panel/50 flex items-center justify-between rounded-[3px] border px-3 py-1.5"
                 >
                   <div className="flex items-center gap-2">
                     <EngineIcon engine={conn.engine} />
                     <div>
-                      <div className="font-medium text-foreground">{conn.name}</div>
-                      <div className="font-mono text-[10px] text-muted-foreground">
+                      <div className="text-foreground font-medium">{conn.name}</div>
+                      <div className="text-muted-foreground font-mono text-[10px]">
                         {conn.host}:{conn.port} / {conn.database} ({conn.version})
                       </div>
                     </div>
@@ -184,7 +195,7 @@ export function ResultsPanel() {
                         "rounded-[2px] px-1.5 py-0.5 font-mono text-[10px]",
                         conn.status === "connected"
                           ? "bg-ide-green/15 text-ide-green"
-                          : "bg-muted text-muted-foreground"
+                          : "bg-muted text-muted-foreground",
                       )}
                     >
                       {conn.status}
@@ -220,9 +231,11 @@ export function ResultsPanel() {
               {messages.map((msg) => (
                 <div
                   key={msg.id}
-                  className="flex items-start gap-2 rounded-[3px] px-2 py-1 hover:bg-ide-hover/50"
+                  className="hover:bg-ide-hover/50 flex items-start gap-2 rounded-[3px] px-2 py-1"
                 >
-                  <span className="shrink-0 text-muted-foreground">[{msg.timestamp}]</span>
+                  <span className="text-muted-foreground shrink-0">
+                    [{msg.timestamp}]
+                  </span>
                   <span
                     className={cn(
                       "shrink-0 uppercase",
@@ -230,12 +243,12 @@ export function ResultsPanel() {
                         ? "text-ide-red"
                         : msg.level === "warning"
                           ? "text-ide-amber"
-                          : "text-ide-accent"
+                          : "text-ide-accent",
                     )}
                   >
                     {msg.level}
                   </span>
-                  <span className="shrink-0 text-muted-foreground">({msg.source})</span>
+                  <span className="text-muted-foreground shrink-0">({msg.source})</span>
                   <span className="text-foreground">{msg.message}</span>
                 </div>
               ))}
@@ -244,5 +257,5 @@ export function ResultsPanel() {
         )}
       </div>
     </div>
-  )
+  );
 }

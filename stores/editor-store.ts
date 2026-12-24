@@ -1,11 +1,11 @@
-import { create } from "zustand"
-import { createJSONStorage, persist } from "zustand/middleware"
-import { safeLocalStorage } from "@/lib/safe-storage"
-import { INITIAL_TABS } from "@/constants/mock-database"
-import { parseExplainRows } from "@/lib/database/explain-parser"
-import { formatSql } from "@/lib/sql-formatter"
-import { useConnectionStore } from "@/stores/connection-store"
-import { usePreferencesStore } from "@/stores/preferences-store"
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { INITIAL_TABS } from "@/constants/mock-database";
+import { parseExplainRows } from "@/lib/database/explain-parser";
+import { safeLocalStorage } from "@/lib/safe-storage";
+import { formatSql } from "@/lib/sql-formatter";
+import { useConnectionStore } from "@/stores/connection-store";
+import { usePreferencesStore } from "@/stores/preferences-store";
 import type {
   EditorTab,
   ExplainPlanNode,
@@ -14,46 +14,54 @@ import type {
   QueryHistoryItem,
   QueryResult,
   TransactionMode,
-} from "@/types/database"
+} from "@/types/database";
 
 // Non-serializable abort controller & execution ID kept outside persisted state
-let activeAbortController: AbortController | null = null
-let activeExecutionId: string | null = null
+let activeAbortController: AbortController | null = null;
+let activeExecutionId: string | null = null;
 
 interface EditorState {
-  tabs: EditorTab[]
-  activeTabId: string
-  isExecuting: boolean
-  transactionMode: TransactionMode
-  activeTransactionId: string | null
-  pendingChangesCount: number
-  activeResult: QueryResult | null
-  activeExplainPlan: ExplainPlanNode | null
-  outputLogs: OutputLogEntry[]
-  messages: MessageEntry[]
-  history: QueryHistoryItem[]
+  tabs: EditorTab[];
+  activeTabId: string;
+  isExecuting: boolean;
+  transactionMode: TransactionMode;
+  activeTransactionId: string | null;
+  pendingChangesCount: number;
+  activeResult: QueryResult | null;
+  activeExplainPlan: ExplainPlanNode | null;
+  outputLogs: OutputLogEntry[];
+  messages: MessageEntry[];
+  history: QueryHistoryItem[];
 
-  setActiveTab: (tabId: string) => void
-  updateTabContent: (tabId: string, content: string) => void
-  updateCursorPosition: (tabId: string, line: number, column: number) => void
+  setActiveTab: (tabId: string) => void;
+  updateTabContent: (tabId: string, content: string) => void;
+  updateCursorPosition: (tabId: string, line: number, column: number) => void;
   openNewConsole: (
     connectionId?: string,
     database?: string,
     schema?: string,
     initialSql?: string,
-    title?: string
-  ) => void
-  openTableTab: (connectionId: string, database: string, schema: string, tableName: string) => void
-  closeTab: (tabId: string) => void
-  saveActiveTab: () => void
-  formatActiveTab: () => void
-  setTransactionMode: (mode: TransactionMode) => Promise<void>
-  beginTransaction: () => Promise<boolean>
-  commitTransaction: () => Promise<boolean>
-  rollbackTransaction: () => Promise<boolean>
-  runQuery: (sqlOverride?: string, mode?: "query" | "explain" | "explain_analyze") => Promise<void>
-  stopExecution: () => Promise<void>
-  clearOutput: () => void
+    title?: string,
+  ) => void;
+  openTableTab: (
+    connectionId: string,
+    database: string,
+    schema: string,
+    tableName: string,
+  ) => void;
+  closeTab: (tabId: string) => void;
+  saveActiveTab: () => void;
+  formatActiveTab: () => void;
+  setTransactionMode: (mode: TransactionMode) => Promise<void>;
+  beginTransaction: () => Promise<boolean>;
+  commitTransaction: () => Promise<boolean>;
+  rollbackTransaction: () => Promise<boolean>;
+  runQuery: (
+    sqlOverride?: string,
+    mode?: "query" | "explain" | "explain_analyze",
+  ) => Promise<void>;
+  stopExecution: () => Promise<void>;
+  clearOutput: () => void;
 }
 
 export const useEditorStore = create<EditorState>()(
@@ -72,34 +80,34 @@ export const useEditorStore = create<EditorState>()(
       history: [],
 
       setActiveTab: (tabId) => {
-        const tab = get().tabs.find((t) => t.id === tabId)
+        const tab = get().tabs.find((t) => t.id === tabId);
         set({
           activeTabId: tabId,
           activeResult: tab?.lastResult ?? null,
           activeExplainPlan: tab?.explainPlan ?? null,
-        })
+        });
       },
 
       updateTabContent: (tabId, content) =>
         set((state) => ({
           tabs: state.tabs.map((t) =>
-            t.id === tabId ? { ...t, content, isDirty: true } : t
+            t.id === tabId ? { ...t, content, isDirty: true } : t,
           ),
         })),
 
       updateCursorPosition: (tabId, cursorLine, cursorColumn) =>
         set((state) => ({
           tabs: state.tabs.map((t) =>
-            t.id === tabId ? { ...t, cursorLine, cursorColumn } : t
+            t.id === tabId ? { ...t, cursorLine, cursorColumn } : t,
           ),
         })),
 
       openNewConsole: (connectionId, database, schema, initialSql, title) => {
-        const connState = useConnectionStore.getState()
-        const cid = connectionId ?? connState.activeConnectionId
-        const db = database ?? connState.activeDatabase
-        const sch = schema ?? connState.activeSchema
-        const consoleCount = get().tabs.filter((t) => t.type === "console").length + 1
+        const connState = useConnectionStore.getState();
+        const cid = connectionId ?? connState.activeConnectionId;
+        const db = database ?? connState.activeDatabase;
+        const sch = schema ?? connState.activeSchema;
+        const consoleCount = get().tabs.filter((t) => t.type === "console").length + 1;
         const newTab: EditorTab = {
           id: `tab-${Date.now()}`,
           title: title ?? `console_${consoleCount}.sql`,
@@ -107,15 +115,17 @@ export const useEditorStore = create<EditorState>()(
           connectionId: cid,
           database: db,
           schema: sch,
-          content: initialSql ?? `-- Query Console (${db || "no database"}${sch ? `.${sch}` : ""})\n`,
+          content:
+            initialSql ??
+            `-- Query Console (${db || "no database"}${sch ? `.${sch}` : ""})\n`,
           isDirty: false,
           cursorLine: 1,
           cursorColumn: 1,
-        }
+        };
         set((state) => ({
           tabs: [...state.tabs, newTab],
           activeTabId: newTab.id,
-        }))
+        }));
       },
 
       openTableTab: (connectionId, database, schema, tableName) => {
@@ -125,13 +135,13 @@ export const useEditorStore = create<EditorState>()(
             t.connectionId === connectionId &&
             t.database === database &&
             t.schema === schema &&
-            t.tableName === tableName
-        )
-        const sql = `SELECT * FROM "${schema}"."${tableName}" LIMIT 100;\n`
+            t.tableName === tableName,
+        );
+        const sql = `SELECT * FROM "${schema}"."${tableName}" LIMIT 100;\n`;
         if (existing) {
-          set({ activeTabId: existing.id })
-          void get().runQuery(sql)
-          return
+          set({ activeTabId: existing.id });
+          void get().runQuery(sql);
+          return;
         }
         const newTab: EditorTab = {
           id: `tab-tbl-${Date.now()}`,
@@ -145,66 +155,73 @@ export const useEditorStore = create<EditorState>()(
           isDirty: false,
           cursorLine: 1,
           cursorColumn: 1,
-        }
+        };
         set((state) => ({
           tabs: [...state.tabs, newTab],
           activeTabId: newTab.id,
-        }))
-        void get().runQuery(sql)
+        }));
+        void get().runQuery(sql);
       },
 
       closeTab: (tabId) => {
         set((state) => {
-          if (state.tabs.length <= 1) return state
-          const idx = state.tabs.findIndex((t) => t.id === tabId)
-          const remaining = state.tabs.filter((t) => t.id !== tabId)
+          if (state.tabs.length <= 1) return state;
+          const idx = state.tabs.findIndex((t) => t.id === tabId);
+          const remaining = state.tabs.filter((t) => t.id !== tabId);
           const nextActive =
             state.activeTabId === tabId
-              ? remaining[Math.max(0, idx - 1)]?.id ?? remaining[0].id
-              : state.activeTabId
-          return { tabs: remaining, activeTabId: nextActive }
-        })
+              ? (remaining[Math.max(0, idx - 1)]?.id ?? remaining[0].id)
+              : state.activeTabId;
+          return { tabs: remaining, activeTabId: nextActive };
+        });
       },
 
       saveActiveTab: () => {
-        const { activeTabId } = get()
+        const { activeTabId } = get();
         set((state) => ({
-          tabs: state.tabs.map((t) => (t.id === activeTabId ? { ...t, isDirty: false } : t)),
-        }))
+          tabs: state.tabs.map((t) =>
+            t.id === activeTabId ? { ...t, isDirty: false } : t,
+          ),
+        }));
       },
 
       formatActiveTab: () => {
-        const { tabs, activeTabId } = get()
-        const tab = tabs.find((t) => t.id === activeTabId)
-        if (!tab) return
-        const conn = useConnectionStore.getState().connections.find((c) => c.id === tab.connectionId)
-        const formatted = formatSql(tab.content, { engine: conn?.engine ?? "postgresql" })
+        const { tabs, activeTabId } = get();
+        const tab = tabs.find((t) => t.id === activeTabId);
+        if (!tab) return;
+        const conn = useConnectionStore
+          .getState()
+          .connections.find((c) => c.id === tab.connectionId);
+        const formatted = formatSql(tab.content, {
+          engine: conn?.engine ?? "postgresql",
+        });
         set((state) => ({
           tabs: state.tabs.map((t) =>
-            t.id === activeTabId ? { ...t, content: formatted, isDirty: true } : t
+            t.id === activeTabId ? { ...t, content: formatted, isDirty: true } : t,
           ),
-        }))
+        }));
       },
 
       setTransactionMode: async (mode) => {
         if (mode === "auto" && get().activeTransactionId) {
-          await get().rollbackTransaction()
+          await get().rollbackTransaction();
         }
-        set({ transactionMode: mode })
+        set({ transactionMode: mode });
       },
 
       beginTransaction: async () => {
-        const { tabs, activeTabId, activeTransactionId } = get()
-        if (activeTransactionId) return true
-        const activeTab = tabs.find((t) => t.id === activeTabId)
-        const connStore = useConnectionStore.getState()
+        const { tabs, activeTabId, activeTransactionId } = get();
+        if (activeTransactionId) return true;
+        const activeTab = tabs.find((t) => t.id === activeTabId);
+        const connStore = useConnectionStore.getState();
         const connection = connStore.connections.find(
-          (c) => c.id === (activeTab?.connectionId || connStore.activeConnectionId)
-        )
-        if (!connection || connection.status !== "connected") return false
+          (c) => c.id === (activeTab?.connectionId || connStore.activeConnectionId),
+        );
+        if (connection?.status !== "connected") return false;
 
-        const database = activeTab?.database || connStore.activeDatabase || connection.database
-        const schema = activeTab?.schema || connStore.activeSchema || "public"
+        const database =
+          activeTab?.database || connStore.activeDatabase || connection.database;
+        const schema = activeTab?.schema || connStore.activeSchema || "public";
 
         const res = await fetch("/api/db/transaction", {
           method: "POST",
@@ -215,14 +232,14 @@ export const useEditorStore = create<EditorState>()(
             database,
             schema,
           }),
-        })
+        });
         const data = (await res.json()) as {
-          ok: boolean
-          transactionId?: string
-          error?: string
-        }
+          ok: boolean;
+          transactionId?: string;
+          error?: string;
+        };
         if (!res.ok || !data.ok || !data.transactionId) {
-          const now = new Date().toLocaleTimeString()
+          const now = new Date().toLocaleTimeString();
           set((state) => ({
             messages: [
               {
@@ -234,11 +251,11 @@ export const useEditorStore = create<EditorState>()(
               },
               ...state.messages,
             ],
-          }))
-          return false
+          }));
+          return false;
         }
 
-        const now = new Date().toLocaleTimeString()
+        const now = new Date().toLocaleTimeString();
         set((state) => ({
           activeTransactionId: data.transactionId!,
           outputLogs: [
@@ -253,20 +270,20 @@ export const useEditorStore = create<EditorState>()(
             },
             ...state.outputLogs,
           ],
-        }))
-        return true
+        }));
+        return true;
       },
 
       commitTransaction: async () => {
-        const txId = get().activeTransactionId
-        if (!txId) return false
+        const txId = get().activeTransactionId;
+        if (!txId) return false;
         const res = await fetch("/api/db/transaction", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "commit", transactionId: txId }),
-        })
-        const data = (await res.json()) as { ok: boolean; error?: string }
-        const now = new Date().toLocaleTimeString()
+        });
+        const data = (await res.json()) as { ok: boolean; error?: string };
+        const now = new Date().toLocaleTimeString();
         if (!res.ok || !data.ok) {
           set((state) => ({
             messages: [
@@ -279,8 +296,8 @@ export const useEditorStore = create<EditorState>()(
               },
               ...state.messages,
             ],
-          }))
-          return false
+          }));
+          return false;
         }
 
         set((state) => ({
@@ -298,20 +315,20 @@ export const useEditorStore = create<EditorState>()(
             },
             ...state.outputLogs,
           ],
-        }))
-        return true
+        }));
+        return true;
       },
 
       rollbackTransaction: async () => {
-        const txId = get().activeTransactionId
-        if (!txId) return false
+        const txId = get().activeTransactionId;
+        if (!txId) return false;
         const res = await fetch("/api/db/transaction", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "rollback", transactionId: txId }),
-        })
-        const data = (await res.json()) as { ok: boolean; error?: string }
-        const now = new Date().toLocaleTimeString()
+        });
+        const data = (await res.json()) as { ok: boolean; error?: string };
+        const now = new Date().toLocaleTimeString();
         if (!res.ok || !data.ok) {
           set((state) => ({
             messages: [
@@ -324,8 +341,8 @@ export const useEditorStore = create<EditorState>()(
               },
               ...state.messages,
             ],
-          }))
-          return false
+          }));
+          return false;
         }
 
         set((state) => ({
@@ -343,24 +360,24 @@ export const useEditorStore = create<EditorState>()(
             },
             ...state.outputLogs,
           ],
-        }))
-        return true
+        }));
+        return true;
       },
 
       runQuery: async (sqlOverride, mode = "query") => {
-        const { tabs, activeTabId, transactionMode } = get()
-        const activeTab = tabs.find((t) => t.id === activeTabId)
-        const connStore = useConnectionStore.getState()
+        const { tabs, activeTabId, transactionMode } = get();
+        const activeTab = tabs.find((t) => t.id === activeTabId);
+        const connStore = useConnectionStore.getState();
         const connection = connStore.connections.find(
-          (c) => c.id === (activeTab?.connectionId || connStore.activeConnectionId)
-        )
+          (c) => c.id === (activeTab?.connectionId || connStore.activeConnectionId),
+        );
 
-        const now = new Date().toLocaleTimeString()
+        const now = new Date().toLocaleTimeString();
 
-        if (!connection || connection.status !== "connected") {
+        if (connection?.status !== "connected") {
           const msg = !connection
             ? "No active data source. Add and connect a database server first."
-            : `Data source "${connection.name}" is disconnected. Reconnect to execute queries.`
+            : `Data source "${connection.name}" is disconnected. Reconnect to execute queries.`;
           set((state) => ({
             isExecuting: false,
             messages: [
@@ -373,43 +390,44 @@ export const useEditorStore = create<EditorState>()(
               },
               ...state.messages,
             ],
-          }))
-          return
+          }));
+          return;
         }
 
-        let sqlToRun = (sqlOverride ?? activeTab?.content ?? "").trim()
-        if (!sqlToRun) return
+        let sqlToRun = (sqlOverride ?? activeTab?.content ?? "").trim();
+        if (!sqlToRun) return;
 
         if (mode === "explain" && !/^EXPLAIN/i.test(sqlToRun)) {
           sqlToRun =
             connection.engine === "postgresql"
               ? `EXPLAIN (FORMAT JSON) ${sqlToRun}`
-              : `EXPLAIN FORMAT=JSON ${sqlToRun}`
+              : `EXPLAIN FORMAT=JSON ${sqlToRun}`;
         } else if (mode === "explain_analyze" && !/^EXPLAIN/i.test(sqlToRun)) {
           sqlToRun =
             connection.engine === "postgresql"
               ? `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sqlToRun}`
-              : `EXPLAIN ANALYZE ${sqlToRun}`
+              : `EXPLAIN ANALYZE ${sqlToRun}`;
         }
 
         // In manual transaction mode, ensure a pinned transaction is active
-        let txId = get().activeTransactionId
+        let txId = get().activeTransactionId;
         if (transactionMode === "manual" && !txId) {
-          const started = await get().beginTransaction()
-          if (!started) return
-          txId = get().activeTransactionId
+          const started = await get().beginTransaction();
+          if (!started) return;
+          txId = get().activeTransactionId;
         }
 
-        const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-        const controller = new AbortController()
-        activeAbortController = controller
-        activeExecutionId = executionId
+        const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const controller = new AbortController();
+        activeAbortController = controller;
+        activeExecutionId = executionId;
 
-        set({ isExecuting: true })
+        set({ isExecuting: true });
 
-        const database = activeTab?.database || connStore.activeDatabase || connection.database
-        const schema = activeTab?.schema || connStore.activeSchema || "public"
-        const timeoutMs = usePreferencesStore.getState().queryTimeoutMs
+        const database =
+          activeTab?.database || connStore.activeDatabase || connection.database;
+        const schema = activeTab?.schema || connStore.activeSchema || "public";
+        const timeoutMs = usePreferencesStore.getState().queryTimeoutMs;
 
         try {
           const res = await fetch("/api/db/query", {
@@ -425,22 +443,22 @@ export const useEditorStore = create<EditorState>()(
               transactionId: txId ?? undefined,
               timeoutMs,
             }),
-          })
+          });
           const data = (await res.json()) as {
-            ok: boolean
-            error?: string
+            ok: boolean;
+            error?: string;
             result?: {
-              columns: { name: string; dataType: string }[]
-              rows: Record<string, string | number | boolean | null>[]
-              rowCount: number
-              affectedRows?: number
-              executionTimeMs: number
-              statusMessage?: string
-            }
-          }
+              columns: { name: string; dataType: string }[];
+              rows: Record<string, string | number | boolean | null>[];
+              rowCount: number;
+              affectedRows?: number;
+              executionTimeMs: number;
+              statusMessage?: string;
+            };
+          };
 
           if (!res.ok || !data.ok || !data.result) {
-            const errMsg = data.error || "Query execution failed"
+            const errMsg = data.error || "Query execution failed";
             set((state) => ({
               isExecuting: false,
               outputLogs: [
@@ -480,18 +498,20 @@ export const useEditorStore = create<EditorState>()(
                 },
                 ...state.history,
               ],
-            }))
-            return
+            }));
+            return;
           }
 
           const parsedPlan =
             mode === "explain" || mode === "explain_analyze"
               ? parseExplainRows(connection.engine, data.result.rows)
-              : null
+              : null;
 
-          const fromMatch = sqlToRun.match(/\bFROM\s+(?:"?([a-zA-Z_][\w]*)"?\.)?"?([a-zA-Z_][\w]*)"?/i)
-          const inferredSchema = fromMatch?.[1] || schema
-          const inferredTable = activeTab?.tableName || fromMatch?.[2]
+          const fromMatch = sqlToRun.match(
+            /\bFROM\s+(?:"?([a-zA-Z_][\w]*)"?\.)?"?([a-zA-Z_][\w]*)"?/i,
+          );
+          const inferredSchema = fromMatch?.[1] || schema;
+          const inferredTable = activeTab?.tableName || fromMatch?.[2];
 
           const queryResult: QueryResult = {
             id: `res-${Date.now()}`,
@@ -506,13 +526,15 @@ export const useEditorStore = create<EditorState>()(
             schema: inferredSchema,
             tableName: inferredTable,
             statusMessage: data.result.statusMessage,
-          }
+          };
 
           set((state) => ({
             isExecuting: false,
             activeResult: queryResult,
             activeExplainPlan: parsedPlan ?? state.activeExplainPlan,
-            pendingChangesCount: txId ? state.pendingChangesCount + 1 : state.pendingChangesCount,
+            pendingChangesCount: txId
+              ? state.pendingChangesCount + 1
+              : state.pendingChangesCount,
             tabs: state.tabs.map((t) =>
               t.id === activeTabId
                 ? {
@@ -520,7 +542,7 @@ export const useEditorStore = create<EditorState>()(
                     lastResult: queryResult,
                     explainPlan: parsedPlan ?? t.explainPlan,
                   }
-                : t
+                : t,
             ),
             outputLogs: [
               {
@@ -550,14 +572,14 @@ export const useEditorStore = create<EditorState>()(
               },
               ...state.history,
             ],
-          }))
+          }));
         } catch (err) {
-          const isAbort = err instanceof DOMException && err.name === "AbortError"
+          const isAbort = err instanceof DOMException && err.name === "AbortError";
           const errMsg = isAbort
             ? "Query cancelled by user."
             : err instanceof Error
               ? err.message
-              : "Network error"
+              : "Network error";
           set((state) => ({
             isExecuting: false,
             outputLogs: [
@@ -582,29 +604,29 @@ export const useEditorStore = create<EditorState>()(
               },
               ...state.messages,
             ],
-          }))
+          }));
         } finally {
           if (activeExecutionId === executionId) {
-            activeAbortController = null
-            activeExecutionId = null
+            activeAbortController = null;
+            activeExecutionId = null;
           }
         }
       },
 
       stopExecution: async () => {
-        const execId = activeExecutionId
+        const execId = activeExecutionId;
         if (activeAbortController) {
-          activeAbortController.abort()
-          activeAbortController = null
+          activeAbortController.abort();
+          activeAbortController = null;
         }
-        activeExecutionId = null
-        set({ isExecuting: false })
+        activeExecutionId = null;
+        set({ isExecuting: false });
         if (execId) {
           await fetch("/api/db/query/cancel", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ executionId: execId }),
-          }).catch(() => {})
+          }).catch(() => {});
         }
       },
 
@@ -626,10 +648,10 @@ export const useEditorStore = create<EditorState>()(
       }),
       migrate: (persisted) => {
         if (!persisted || typeof persisted !== "object") {
-          return { tabs: INITIAL_TABS, activeTabId: INITIAL_TABS[0].id, history: [] }
+          return { tabs: INITIAL_TABS, activeTabId: INITIAL_TABS[0].id, history: [] };
         }
-        return persisted as Partial<EditorState>
+        return persisted as Partial<EditorState>;
       },
-    }
-  )
-)
+    },
+  ),
+);

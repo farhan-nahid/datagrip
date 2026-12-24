@@ -1,9 +1,9 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { Loader2, Upload } from "lucide-react"
-import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
+import { Loader2, Upload } from "lucide-react";
+import * as React from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -11,63 +11,63 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Label } from "@/components/ui/label"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { useWorkspaceStore } from "@/stores/workspace-store"
-import type { CellValue } from "@/types/database"
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { useWorkspaceStore } from "@/stores/workspace-store";
+import type { CellValue } from "@/types/database";
 
 function parseCsvText(text: string): Record<string, CellValue>[] {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter(Boolean)
-  if (lines.length < 2) return []
-  const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, ""))
+    .filter(Boolean);
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
   return lines.slice(1).map((line) => {
-    const vals = line.split(",").map((v) => v.trim().replace(/^"|"$/g, ""))
-    const row: Record<string, CellValue> = {}
+    const vals = line.split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
+    const row: Record<string, CellValue> = {};
     headers.forEach((h, i) => {
-      const raw = vals[i] ?? ""
-      row[h] = raw === "" || raw.toUpperCase() === "NULL" ? null : raw
-    })
-    return row
-  })
+      const raw = vals[i] ?? "";
+      row[h] = raw === "" || raw.toUpperCase() === "NULL" ? null : raw;
+    });
+    return row;
+  });
 }
 
 export function ImportDataDialog() {
-  const { importDataDialog, closeImportDataDialog } = useWorkspaceStore()
-  const [rawText, setRawText] = React.useState("")
-  const [importing, setImporting] = React.useState(false)
+  const { importDataDialog, closeImportDataDialog } = useWorkspaceStore();
+  const [rawText, setRawText] = React.useState("");
+  const [importing, setImporting] = React.useState(false);
 
   const parsedRows = React.useMemo(() => {
-    if (!rawText.trim()) return []
+    if (!rawText.trim()) return [];
     try {
       if (importDataDialog.format === "json") {
-        const parsed = JSON.parse(rawText) as unknown
-        return Array.isArray(parsed) ? (parsed as Record<string, CellValue>[]) : []
+        const parsed = JSON.parse(rawText) as unknown;
+        return Array.isArray(parsed) ? (parsed as Record<string, CellValue>[]) : [];
       }
-      return parseCsvText(rawText)
+      return parseCsvText(rawText);
     } catch {
-      return []
+      return [];
     }
-  }, [rawText, importDataDialog.format])
+  }, [rawText, importDataDialog.format]);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const content = await file.text()
-    setRawText(content)
-  }
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const content = await file.text();
+    setRawText(content);
+  };
 
   const handleImport = async () => {
-    if (parsedRows.length === 0) return
-    setImporting(true)
+    if (parsedRows.length === 0) return;
+    setImporting(true);
     try {
       const operations = parsedRows.slice(0, 500).map((values) => ({
         type: "insert" as const,
         values,
-      }))
+      }));
       const res = await fetch("/api/db/grid-edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -78,40 +78,45 @@ export function ImportDataDialog() {
           table: importDataDialog.tableName,
           operations,
         }),
-      })
-      const data = (await res.json()) as { ok: boolean; appliedCount?: number; error?: string }
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        appliedCount?: number;
+        error?: string;
+      };
       if (!res.ok || !data.ok) {
-        toast.error(data.error || "Import failed")
-        return
+        toast.error(data.error || "Import failed");
+        return;
       }
-      toast.success(`Imported ${data.appliedCount ?? operations.length} row(s)`)
-      closeImportDataDialog()
+      toast.success(`Imported ${data.appliedCount ?? operations.length} row(s)`);
+      closeImportDataDialog();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Import failed")
+      toast.error(err instanceof Error ? err.message : "Import failed");
     } finally {
-      setImporting(false)
+      setImporting(false);
     }
-  }
+  };
 
   return (
     <Dialog
       open={importDataDialog.open}
       onOpenChange={(open) => !open && closeImportDataDialog()}
     >
-      <DialogContent className="max-w-xl border-ide-border bg-ide-panel p-4 text-xs">
+      <DialogContent className="border-ide-border bg-ide-panel max-w-xl p-4 text-xs">
         <DialogHeader>
           <DialogTitle className="text-sm font-semibold">
             Import {importDataDialog.format.toUpperCase()} into {importDataDialog.schema}.
             {importDataDialog.tableName}
           </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">
-            Upload a file or paste {importDataDialog.format.toUpperCase()} records. Column names must match table columns.
+          <DialogDescription className="text-muted-foreground text-xs">
+            Upload a file or paste {importDataDialog.format.toUpperCase()} records. Column
+            names must match table columns.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <label className="flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-ide-border bg-ide-surface px-2.5 py-1 text-xs hover:bg-ide-hover">
+            <label className="border-ide-border bg-ide-surface hover:bg-ide-hover flex cursor-pointer items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-xs">
               <Upload className="size-3.5" />
               <span>Choose {importDataDialog.format.toUpperCase()} File</span>
               <input
@@ -121,7 +126,7 @@ export function ImportDataDialog() {
                 className="hidden"
               />
             </label>
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="text-muted-foreground font-mono text-[11px]">
               {parsedRows.length} row(s) detected
             </span>
           </div>
@@ -137,23 +142,23 @@ export function ImportDataDialog() {
                   ? '[{"name": "Alice"}]'
                   : "name,email\nAlice,alice@example.com"
               }
-              className="w-full rounded-[3px] border border-ide-border bg-ide-surface p-2 font-mono text-[11px] text-foreground outline-none"
+              className="border-ide-border bg-ide-surface text-foreground w-full rounded-[3px] border p-2 font-mono text-[11px] outline-none"
             />
           </div>
 
           {parsedRows.length > 0 && (
             <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">
+              <Label className="text-muted-foreground text-[11px]">
                 Preview (first {Math.min(5, parsedRows.length)} rows)
               </Label>
-              <ScrollArea className="max-h-32 rounded-[3px] border border-ide-border bg-ide-surface p-2 font-mono text-[11px]">
+              <ScrollArea className="border-ide-border bg-ide-surface max-h-32 rounded-[3px] border p-2 font-mono text-[11px]">
                 <pre>{JSON.stringify(parsedRows.slice(0, 5), null, 2)}</pre>
               </ScrollArea>
             </div>
           )}
         </div>
 
-        <DialogFooter className="border-t border-ide-border pt-3">
+        <DialogFooter className="border-ide-border border-t pt-3">
           <Button
             type="button"
             variant="ghost"
@@ -176,5 +181,5 @@ export function ImportDataDialog() {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
+  );
 }

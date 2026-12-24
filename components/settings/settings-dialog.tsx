@@ -1,6 +1,5 @@
-"use client"
+"use client";
 
-import * as React from "react"
 import {
   Code2,
   Database,
@@ -10,8 +9,9 @@ import {
   Plus,
   RotateCcw,
   Settings,
-} from "lucide-react"
-import { toast } from "sonner"
+} from "lucide-react";
+import * as React from "react";
+import { toast } from "sonner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,31 +22,26 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { ScrollArea } from "@/components/ui/scroll-area"
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
-import { THEME_LIST, type AppTheme } from "@/constants/themes"
-import { cn } from "@/lib/utils"
-import { FONT_SIZE_OPTIONS, usePreferencesStore } from "@/stores/preferences-store"
-import { useWorkspaceStore } from "@/stores/workspace-store"
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { type AppTheme, THEME_LIST } from "@/constants/themes";
+import { cn } from "@/lib/utils";
+import { FONT_SIZE_OPTIONS, usePreferencesStore } from "@/stores/preferences-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
 
-type SettingsSection = "appearance" | "editor" | "database" | "workspace" | "general"
+type SettingsSection = "appearance" | "editor" | "database" | "workspace" | "general";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] = [
   { id: "appearance", label: "Appearance", icon: <Palette className="size-3.5" /> },
@@ -54,23 +49,25 @@ const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] 
   { id: "database", label: "Database", icon: <Database className="size-3.5" /> },
   { id: "workspace", label: "Workspace", icon: <Layout className="size-3.5" /> },
   { id: "general", label: "General", icon: <Settings className="size-3.5" /> },
-]
+];
 
 export function SettingsDialog() {
-  const { settingsDialogOpen, setSettingsDialogOpen } = useWorkspaceStore()
-  const prefs = usePreferencesStore()
-  const [section, setSection] = React.useState<SettingsSection>("appearance")
+  const { settingsDialogOpen, setSettingsDialogOpen } = useWorkspaceStore();
+  const prefs = usePreferencesStore();
+  const [section, setSection] = React.useState<SettingsSection>("appearance");
 
   return (
     <Dialog open={settingsDialogOpen} onOpenChange={setSettingsDialogOpen}>
-      <DialogContent className="max-w-2xl overflow-hidden border-ide-border bg-ide-panel p-0 text-xs">
-        <DialogHeader className="border-b border-ide-border px-4 py-2.5">
-          <DialogTitle className="text-sm font-semibold">Settings / Preferences</DialogTitle>
+      <DialogContent className="border-ide-border bg-ide-panel max-w-2xl overflow-hidden p-0 text-xs">
+        <DialogHeader className="border-ide-border border-b px-4 py-2.5">
+          <DialogTitle className="text-sm font-semibold">
+            Settings / Preferences
+          </DialogTitle>
         </DialogHeader>
 
         <div className="flex h-[420px]">
           {/* Left Navigation */}
-          <nav className="w-44 shrink-0 border-r border-ide-border bg-ide-panel p-2">
+          <nav className="border-ide-border bg-ide-panel w-44 shrink-0 border-r p-2">
             <div className="space-y-0.5">
               {SECTIONS.map((s) => (
                 <button
@@ -80,8 +77,8 @@ export function SettingsDialog() {
                   className={cn(
                     "flex w-full items-center gap-2 rounded-[3px] px-2.5 py-1.5 text-left text-xs transition-colors",
                     section === s.id
-                      ? "bg-ide-selection font-medium text-foreground"
-                      : "text-muted-foreground hover:bg-ide-hover hover:text-foreground"
+                      ? "bg-ide-selection text-foreground font-medium"
+                      : "text-muted-foreground hover:bg-ide-hover hover:text-foreground",
                   )}
                 >
                   {s.icon}
@@ -92,12 +89,12 @@ export function SettingsDialog() {
           </nav>
 
           {/* Right Content */}
-          <ScrollArea className="flex-1 bg-ide-surface p-4">
+          <ScrollArea className="bg-ide-surface flex-1 p-4">
             {section === "appearance" && (
               <div className="space-y-4">
                 <div>
-                  <h3 className="text-xs font-semibold text-foreground">Theme</h3>
-                  <p className="mb-2 text-[11px] text-muted-foreground">
+                  <h3 className="text-foreground text-xs font-semibold">Theme</h3>
+                  <p className="text-muted-foreground mb-2 text-[11px]">
                     Synchronizes IDE chrome and Monaco SQL syntax highlighting.
                   </p>
                   <div className="grid grid-cols-2 gap-2">
@@ -110,7 +107,7 @@ export function SettingsDialog() {
                           "flex items-center justify-between rounded-[3px] border px-2.5 py-1.5 text-left transition-colors",
                           prefs.theme === t.id
                             ? "border-ide-accent bg-ide-selection/40 text-foreground"
-                            : "border-ide-border bg-ide-panel hover:bg-ide-hover"
+                            : "border-ide-border bg-ide-panel hover:bg-ide-hover",
                         )}
                       >
                         <span className="text-xs">{t.label}</span>
@@ -129,14 +126,14 @@ export function SettingsDialog() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 border-t border-ide-border pt-3">
+                <div className="border-ide-border grid grid-cols-3 gap-3 border-t pt-3">
                   <div className="space-y-1">
                     <Label className="text-[11px]">UI Font Size</Label>
                     <Select
                       value={String(prefs.uiFontSize)}
                       onValueChange={(v) => v && prefs.setUiFontSize(Number(v))}
                     >
-                      <SelectTrigger className="h-7 rounded-[3px] bg-ide-panel text-xs">
+                      <SelectTrigger className="bg-ide-panel h-7 rounded-[3px] text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -155,7 +152,7 @@ export function SettingsDialog() {
                       value={String(prefs.explorerFontSize)}
                       onValueChange={(v) => v && prefs.setExplorerFontSize(Number(v))}
                     >
-                      <SelectTrigger className="h-7 rounded-[3px] bg-ide-panel text-xs">
+                      <SelectTrigger className="bg-ide-panel h-7 rounded-[3px] text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -174,7 +171,7 @@ export function SettingsDialog() {
                       value={String(prefs.gridFontSize)}
                       onValueChange={(v) => v && prefs.setGridFontSize(Number(v))}
                     >
-                      <SelectTrigger className="h-7 rounded-[3px] bg-ide-panel text-xs">
+                      <SelectTrigger className="bg-ide-panel h-7 rounded-[3px] text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -215,7 +212,7 @@ export function SettingsDialog() {
                       value={String(prefs.editorFontSize)}
                       onValueChange={(v) => v && prefs.setEditorFontSize(Number(v))}
                     >
-                      <SelectTrigger className="h-7 w-24 rounded-[3px] bg-ide-panel font-mono text-xs">
+                      <SelectTrigger className="bg-ide-panel h-7 w-24 rounded-[3px] font-mono text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -248,22 +245,26 @@ export function SettingsDialog() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 border-t border-ide-border pt-3">
+                <div className="border-ide-border grid grid-cols-2 gap-3 border-t pt-3">
                   <div className="space-y-1">
                     <Label className="text-[11px]">Font Family</Label>
                     <Input
                       value={prefs.editorFontFamily}
-                      onChange={(e) => prefs.updatePreferences({ editorFontFamily: e.target.value })}
-                      className="h-7 rounded-[3px] bg-ide-panel font-mono text-xs"
+                      onChange={(e) =>
+                        prefs.updatePreferences({ editorFontFamily: e.target.value })
+                      }
+                      className="bg-ide-panel h-7 rounded-[3px] font-mono text-xs"
                     />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-[11px]">Tab Size</Label>
                     <Select
                       value={String(prefs.tabSize)}
-                      onValueChange={(v) => v && prefs.updatePreferences({ tabSize: Number(v) })}
+                      onValueChange={(v) =>
+                        v && prefs.updatePreferences({ tabSize: Number(v) })
+                      }
                     >
-                      <SelectTrigger className="h-7 rounded-[3px] bg-ide-panel text-xs">
+                      <SelectTrigger className="bg-ide-panel h-7 rounded-[3px] text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -274,7 +275,7 @@ export function SettingsDialog() {
                   </div>
                 </div>
 
-                <div className="space-y-2.5 border-t border-ide-border pt-3">
+                <div className="border-ide-border space-y-2.5 border-t pt-3">
                   <SettingSwitch
                     label="Word Wrap"
                     description="Wrap long SQL lines in the editor."
@@ -301,7 +302,9 @@ export function SettingsDialog() {
                     label="Ctrl + Mouse Wheel Zoom"
                     description="Zoom SQL editor font size with Ctrl + scroll."
                     checked={prefs.mouseWheelZoom}
-                    onCheckedChange={(v) => prefs.updatePreferences({ mouseWheelZoom: v })}
+                    onCheckedChange={(v) =>
+                      prefs.updatePreferences({ mouseWheelZoom: v })
+                    }
                   />
                 </div>
               </div>
@@ -321,23 +324,29 @@ export function SettingsDialog() {
                   label="Lazy Auto Introspection"
                   description="Load schemas and tables automatically when expanding a database."
                   checked={prefs.autoIntrospection}
-                  onCheckedChange={(v) => prefs.updatePreferences({ autoIntrospection: v })}
+                  onCheckedChange={(v) =>
+                    prefs.updatePreferences({ autoIntrospection: v })
+                  }
                 />
                 <SettingSwitch
                   label="Confirm Before Drop"
                   description="Require typing database name before executing DROP DATABASE."
                   checked={prefs.confirmBeforeDrop}
-                  onCheckedChange={(v) => prefs.updatePreferences({ confirmBeforeDrop: v })}
+                  onCheckedChange={(v) =>
+                    prefs.updatePreferences({ confirmBeforeDrop: v })
+                  }
                 />
-                <div className="space-y-1 border-t border-ide-border pt-3">
+                <div className="border-ide-border space-y-1 border-t pt-3">
                   <Label className="text-[11px]">Query Timeout (ms)</Label>
                   <Input
                     type="number"
                     value={prefs.queryTimeoutMs}
                     onChange={(e) =>
-                      prefs.updatePreferences({ queryTimeoutMs: Number(e.target.value) || 15000 })
+                      prefs.updatePreferences({
+                        queryTimeoutMs: Number(e.target.value) || 15000,
+                      })
                     }
-                    className="h-7 w-40 rounded-[3px] bg-ide-panel font-mono text-xs"
+                    className="bg-ide-panel h-7 w-40 rounded-[3px] font-mono text-xs"
                   />
                 </div>
               </div>
@@ -355,7 +364,9 @@ export function SettingsDialog() {
                   label="Restore Editor Tabs"
                   description="Keep open SQL console tabs and contents across browser reloads."
                   checked={prefs.restoreEditorTabs}
-                  onCheckedChange={(v) => prefs.updatePreferences({ restoreEditorTabs: v })}
+                  onCheckedChange={(v) =>
+                    prefs.updatePreferences({ restoreEditorTabs: v })
+                  }
                 />
               </div>
             )}
@@ -363,10 +374,10 @@ export function SettingsDialog() {
             {section === "general" && (
               <div className="space-y-4">
                 <div>
-                  <h3 className="mb-2 text-xs font-semibold text-foreground">
+                  <h3 className="text-foreground mb-2 text-xs font-semibold">
                     Keyboard Shortcuts
                   </h3>
-                  <div className="space-y-1 rounded-[3px] border border-ide-border bg-ide-panel p-2 font-mono text-[11px]">
+                  <div className="border-ide-border bg-ide-panel space-y-1 rounded-[3px] border p-2 font-mono text-[11px]">
                     <ShortcutRow label="Execute Query" shortcut="Ctrl + Enter" />
                     <ShortcutRow label="Format SQL" shortcut="Ctrl + Alt + L" />
                     <ShortcutRow label="Command Palette" shortcut="Ctrl + Shift + P" />
@@ -376,23 +387,28 @@ export function SettingsDialog() {
                   </div>
                 </div>
 
-                <div className="border-t border-ide-border pt-3">
+                <div className="border-ide-border border-t pt-3">
                   <AlertDialog>
                     <AlertDialogTrigger
                       render={
-                        <Button variant="destructive" size="sm" className="h-7 rounded-[3px]" />
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          className="h-7 rounded-[3px]"
+                        />
                       }
                     >
                       <RotateCcw className="mr-1.5 size-3.5" />
                       Reset All Settings to Defaults
                     </AlertDialogTrigger>
-                    <AlertDialogContent className="max-w-sm border-ide-border bg-ide-panel p-4 text-xs">
+                    <AlertDialogContent className="border-ide-border bg-ide-panel max-w-sm p-4 text-xs">
                       <AlertDialogHeader>
                         <AlertDialogTitle className="text-sm font-semibold">
                           Reset All Settings?
                         </AlertDialogTitle>
-                        <AlertDialogDescription className="text-xs text-muted-foreground">
-                          This resets theme, font sizes, and editor preferences back to defaults. Your saved connections will not be removed.
+                        <AlertDialogDescription className="text-muted-foreground text-xs">
+                          This resets theme, font sizes, and editor preferences back to
+                          defaults. Your saved connections will not be removed.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
@@ -403,8 +419,8 @@ export function SettingsDialog() {
                           size="sm"
                           variant="destructive"
                           onClick={() => {
-                            prefs.resetAllPreferences()
-                            toast.success("Settings reset to defaults")
+                            prefs.resetAllPreferences();
+                            toast.success("Settings reset to defaults");
                           }}
                           className="h-7 rounded-[3px]"
                         >
@@ -420,7 +436,7 @@ export function SettingsDialog() {
         </div>
       </DialogContent>
     </Dialog>
-  )
+  );
 }
 
 function SettingSwitch({
@@ -429,29 +445,29 @@ function SettingSwitch({
   checked,
   onCheckedChange,
 }: {
-  label: string
-  description: string
-  checked: boolean
-  onCheckedChange: (checked: boolean) => void
+  label: string;
+  description: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-4">
       <div>
-        <div className="text-xs font-medium text-foreground">{label}</div>
-        <div className="text-[11px] text-muted-foreground">{description}</div>
+        <div className="text-foreground text-xs font-medium">{label}</div>
+        <div className="text-muted-foreground text-[11px]">{description}</div>
       </div>
       <Switch checked={checked} onCheckedChange={onCheckedChange} />
     </div>
-  )
+  );
 }
 
 function ShortcutRow({ label, shortcut }: { label: string; shortcut: string }) {
   return (
     <div className="flex items-center justify-between py-0.5">
       <span className="text-muted-foreground">{label}</span>
-      <span className="rounded-[2px] bg-ide-surface px-1.5 py-0.5 text-foreground">
+      <span className="bg-ide-surface text-foreground rounded-[2px] px-1.5 py-0.5">
         {shortcut}
       </span>
     </div>
-  )
+  );
 }

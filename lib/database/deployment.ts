@@ -10,13 +10,13 @@
  * implemented). Setting DATAGRIP_DEPLOYMENT_MODE to a value other than
  * "single" / "single-instance" fails closed at the API boundary.
  */
-export const SUPPORTED_DEPLOYMENT_TOPOLOGY = "single-instance" as const
+export const SUPPORTED_DEPLOYMENT_TOPOLOGY = "single-instance" as const;
 
 export function assertSupportedDeploymentTopology(): void {
-  const mode = (process.env.DATAGRIP_DEPLOYMENT_MODE ?? "single").trim().toLowerCase()
+  const mode = (process.env.DATAGRIP_DEPLOYMENT_MODE ?? "single").trim().toLowerCase();
   if (mode !== "single" && mode !== "single-instance") {
     throw new Error(
-      `Unsupported deployment topology "${mode}". This build keeps database sessions, active queries, and transactions in process memory and supports only a single application instance.`
-    )
+      `Unsupported deployment topology "${mode}". This build keeps database sessions, active queries, and transactions in process memory and supports only a single application instance.`,
+    );
   }
 }

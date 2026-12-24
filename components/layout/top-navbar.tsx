@@ -1,6 +1,5 @@
-"use client"
+"use client";
 
-import * as React from "react"
 import {
   Check,
   ChevronDown,
@@ -14,11 +13,11 @@ import {
   Settings,
   Square,
   User,
-} from "lucide-react"
-import { toast } from "sonner"
-import { THEME_LIST, type AppTheme } from "@/constants/themes"
-import { usePreferencesStore } from "@/stores/preferences-store"
-import { Button } from "@/components/ui/button"
+} from "lucide-react";
+import * as React from "react";
+import { toast } from "sonner";
+import { EngineIcon } from "@/components/shared/db-icon";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,19 +25,20 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { EngineIcon } from "@/components/shared/db-icon"
-import { useConnectionStore } from "@/stores/connection-store"
-import { useEditorStore } from "@/stores/editor-store"
-import { useWorkspaceStore } from "@/stores/workspace-store"
+} from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { type AppTheme, THEME_LIST } from "@/constants/themes";
+import { useConnectionStore } from "@/stores/connection-store";
+import { useEditorStore } from "@/stores/editor-store";
+import { usePreferencesStore } from "@/stores/preferences-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
 
 const MENU_ITEMS = [
   "File",
@@ -51,15 +51,15 @@ const MENU_ITEMS = [
   "Tools",
   "Window",
   "Help",
-] as const
+] as const;
 
 export function TopNavbar() {
-  const { theme, setTheme } = usePreferencesStore()
+  const { theme, setTheme } = usePreferencesStore();
   const mounted = React.useSyncExternalStore(
     () => () => {},
     () => true,
-    () => false
-  )
+    () => false,
+  );
 
   const {
     connections,
@@ -68,7 +68,7 @@ export function TopNavbar() {
     activeSchema,
     setActiveConnection,
     setActiveSchema,
-  } = useConnectionStore()
+  } = useConnectionStore();
 
   const {
     isExecuting,
@@ -82,7 +82,7 @@ export function TopNavbar() {
     setTransactionMode,
     commitTransaction,
     rollbackTransaction,
-  } = useEditorStore()
+  } = useEditorStore();
 
   const {
     toggleExplorer,
@@ -92,65 +92,66 @@ export function TopNavbar() {
     setSettingsDialogOpen,
     openConnectionDialog,
     toggleRightToolWindow,
-  } = useWorkspaceStore()
+  } = useWorkspaceStore();
 
-  const activeConnection = connections.find((c) => c.id === activeConnectionId) ?? connections[0]
+  const activeConnection =
+    connections.find((c) => c.id === activeConnectionId) ?? connections[0];
   const currentDbMeta =
     activeConnection?.databases.find((d) => d.name === activeDatabase) ??
-    activeConnection?.databases[0]
-  const availableSchemas = currentDbMeta?.schemas ?? []
+    activeConnection?.databases[0];
+  const availableSchemas = currentDbMeta?.schemas ?? [];
 
   const handleMenuAction = (menu: string, action: string) => {
     switch (action) {
       case "new_console":
-        openNewConsole()
-        break
+        openNewConsole();
+        break;
       case "new_connection":
-        openConnectionDialog(null)
-        break
+        openConnectionDialog(null);
+        break;
       case "save":
-        saveActiveTab()
-        toast.success("SQL console saved")
-        break
+        saveActiveTab();
+        toast.success("SQL console saved");
+        break;
       case "format":
-        formatActiveTab()
-        toast.success("SQL formatted")
-        break
+        formatActiveTab();
+        toast.success("SQL formatted");
+        break;
       case "run":
-        runQuery()
-        break
+        runQuery();
+        break;
       case "explain":
-        runQuery(undefined, "explain")
-        break
+        runQuery(undefined, "explain");
+        break;
       case "toggle_explorer":
-        toggleExplorer()
-        break
+        toggleExplorer();
+        break;
       case "toggle_results":
-        toggleResultsPanel()
-        break
+        toggleResultsPanel();
+        break;
       case "search_everywhere":
-        setSearchEverywhereOpen(true)
-        break
+        setSearchEverywhereOpen(true);
+        break;
       case "command_palette":
-        setCommandPaletteOpen(true)
-        break
+        setCommandPaletteOpen(true);
+        break;
       case "history":
-        toggleRightToolWindow("history")
-        break
+        toggleRightToolWindow("history");
+        break;
       default:
-        toast.info(`${menu} → ${action}`)
+        toast.info(`${menu} → ${action}`);
     }
-  }
+  };
 
   return (
-    <header className="flex h-9 w-full shrink-0 items-center justify-between border-b border-ide-border bg-ide-panel px-2 text-xs">
+    <header className="border-ide-border bg-ide-panel flex h-9 w-full shrink-0 items-center justify-between border-b px-2 text-xs">
       {/* Left: Logo + Main Menus */}
       <div className="flex items-center gap-1.5">
         <div className="flex items-center gap-1.5 pr-1.5">
           <div className="flex size-5 items-center justify-center rounded-[3px] bg-gradient-to-br from-[#21D789] to-[#3574F0] text-[10px] font-bold text-white shadow-xs">
             DG
           </div>
-          <span className="hidden font-semibold tracking-tight text-foreground sm:inline">
+          <span className="text-foreground hidden font-semibold tracking-tight sm:inline">
             DataGrip
           </span>
         </div>
@@ -158,17 +159,21 @@ export function TopNavbar() {
         <nav className="hidden items-center lg:flex">
           {MENU_ITEMS.map((menu) => (
             <DropdownMenu key={menu}>
-              <DropdownMenuTrigger className="rounded-[3px] px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-ide-hover hover:text-foreground">
+              <DropdownMenuTrigger className="text-muted-foreground hover:bg-ide-hover hover:text-foreground rounded-[3px] px-1.5 py-1 text-xs transition-colors">
                 {menu}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-52">
                 {menu === "File" && (
                   <>
-                    <DropdownMenuItem onClick={() => handleMenuAction(menu, "new_console")}>
+                    <DropdownMenuItem
+                      onClick={() => handleMenuAction(menu, "new_console")}
+                    >
                       New Query Console
                       <DropdownMenuShortcut>Ctrl+N</DropdownMenuShortcut>
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleMenuAction(menu, "new_connection")}>
+                    <DropdownMenuItem
+                      onClick={() => handleMenuAction(menu, "new_connection")}
+                    >
                       New Data Source...
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -184,7 +189,9 @@ export function TopNavbar() {
                       Format SQL
                       <DropdownMenuShortcut>Ctrl+Alt+L</DropdownMenuShortcut>
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleMenuAction(menu, "command_palette")}>
+                    <DropdownMenuItem
+                      onClick={() => handleMenuAction(menu, "command_palette")}
+                    >
                       Command Palette
                       <DropdownMenuShortcut>Ctrl+Shift+P</DropdownMenuShortcut>
                     </DropdownMenuItem>
@@ -192,10 +199,14 @@ export function TopNavbar() {
                 )}
                 {menu === "View" && (
                   <>
-                    <DropdownMenuItem onClick={() => handleMenuAction(menu, "toggle_explorer")}>
+                    <DropdownMenuItem
+                      onClick={() => handleMenuAction(menu, "toggle_explorer")}
+                    >
                       Toggle Database Explorer
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleMenuAction(menu, "toggle_results")}>
+                    <DropdownMenuItem
+                      onClick={() => handleMenuAction(menu, "toggle_results")}
+                    >
                       Toggle Services / Results
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleMenuAction(menu, "history")}>
@@ -214,18 +225,25 @@ export function TopNavbar() {
                     </DropdownMenuItem>
                   </>
                 )}
-                {menu !== "File" && menu !== "Edit" && menu !== "View" && menu !== "Run" && (
-                  <>
-                    <DropdownMenuItem onClick={() => handleMenuAction(menu, "search_everywhere")}>
-                      Search Everywhere
-                      <DropdownMenuShortcut>Ctrl+Shift+A</DropdownMenuShortcut>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleMenuAction(menu, "command_palette")}>
-                      Find Action...
-                      <DropdownMenuShortcut>Ctrl+Shift+P</DropdownMenuShortcut>
-                    </DropdownMenuItem>
-                  </>
-                )}
+                {menu !== "File" &&
+                  menu !== "Edit" &&
+                  menu !== "View" &&
+                  menu !== "Run" && (
+                    <>
+                      <DropdownMenuItem
+                        onClick={() => handleMenuAction(menu, "search_everywhere")}
+                      >
+                        Search Everywhere
+                        <DropdownMenuShortcut>Ctrl+Shift+A</DropdownMenuShortcut>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => handleMenuAction(menu, "command_palette")}
+                      >
+                        Find Action...
+                        <DropdownMenuShortcut>Ctrl+Shift+P</DropdownMenuShortcut>
+                      </DropdownMenuItem>
+                    </>
+                  )}
               </DropdownMenuContent>
             </DropdownMenu>
           ))}
@@ -238,10 +256,10 @@ export function TopNavbar() {
         <Select
           value={activeConnectionId}
           onValueChange={(val) => {
-            if (val) setActiveConnection(val)
+            if (val) setActiveConnection(val);
           }}
         >
-          <SelectTrigger className="h-6 min-w-[165px] gap-1.5 rounded-[3px] border-ide-border bg-ide-surface px-2 text-xs">
+          <SelectTrigger className="border-ide-border bg-ide-surface h-6 min-w-[165px] gap-1.5 rounded-[3px] px-2 text-xs">
             <div className="flex items-center gap-1.5 truncate">
               {activeConnection && (
                 <>
@@ -264,7 +282,9 @@ export function TopNavbar() {
                     style={{ backgroundColor: conn.color }}
                   />
                   <span>{conn.name}</span>
-                  <span className="text-[10px] text-muted-foreground">({conn.database})</span>
+                  <span className="text-muted-foreground text-[10px]">
+                    ({conn.database})
+                  </span>
                 </div>
               </SelectItem>
             ))}
@@ -275,10 +295,10 @@ export function TopNavbar() {
         <Select
           value={activeSchema}
           onValueChange={(val) => {
-            if (val) setActiveSchema(val)
+            if (val) setActiveSchema(val);
           }}
         >
-          <SelectTrigger className="h-6 min-w-[100px] rounded-[3px] border-ide-border bg-ide-surface px-2 font-mono text-xs">
+          <SelectTrigger className="border-ide-border bg-ide-surface h-6 min-w-[100px] rounded-[3px] px-2 font-mono text-xs">
             <SelectValue placeholder="Schema" />
           </SelectTrigger>
           <SelectContent>
@@ -290,7 +310,7 @@ export function TopNavbar() {
           </SelectContent>
         </Select>
 
-        <div className="mx-0.5 h-4 w-px bg-ide-border" />
+        <div className="bg-ide-border mx-0.5 h-4 w-px" />
 
         {/* Run / Stop */}
         <Tooltip>
@@ -300,7 +320,7 @@ export function TopNavbar() {
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => runQuery()}
-                className="h-6 w-7 rounded-[3px] text-ide-green hover:bg-ide-hover hover:text-ide-green"
+                className="text-ide-green hover:bg-ide-hover hover:text-ide-green h-6 w-7 rounded-[3px]"
               />
             }
           >
@@ -318,7 +338,7 @@ export function TopNavbar() {
                 disabled={!isExecuting}
                 onClick={stopExecution}
                 aria-label="Stop Execution"
-                className="h-6 w-7 rounded-[3px] text-ide-red hover:bg-ide-hover hover:text-ide-red disabled:opacity-35"
+                className="text-ide-red hover:bg-ide-hover hover:text-ide-red h-6 w-7 rounded-[3px] disabled:opacity-35"
               />
             }
           >
@@ -327,22 +347,26 @@ export function TopNavbar() {
           <TooltipContent>Stop Execution</TooltipContent>
         </Tooltip>
 
-        <div className="mx-0.5 hidden h-4 w-px bg-ide-border sm:block" />
+        <div className="bg-ide-border mx-0.5 hidden h-4 w-px sm:block" />
 
         {/* Transaction Controls */}
         <div className="hidden items-center gap-0.5 sm:flex">
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex h-6 items-center gap-1 rounded-[3px] border border-ide-border bg-ide-surface px-1.5 text-[11px] text-muted-foreground hover:bg-ide-hover hover:text-foreground">
+            <DropdownMenuTrigger className="border-ide-border bg-ide-surface text-muted-foreground hover:bg-ide-hover hover:text-foreground flex h-6 items-center gap-1 rounded-[3px] border px-1.5 text-[11px]">
               <span>Tx: {transactionMode === "auto" ? "Auto" : "Manual"}</span>
               <ChevronDown className="size-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => void setTransactionMode("auto")}>
-                <Check className={`mr-1.5 size-3 ${transactionMode === "auto" ? "opacity-100" : "opacity-0"}`} />
+                <Check
+                  className={`mr-1.5 size-3 ${transactionMode === "auto" ? "opacity-100" : "opacity-0"}`}
+                />
                 Auto Commit
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => void setTransactionMode("manual")}>
-                <Check className={`mr-1.5 size-3 ${transactionMode === "manual" ? "opacity-100" : "opacity-0"}`} />
+                <Check
+                  className={`mr-1.5 size-3 ${transactionMode === "manual" ? "opacity-100" : "opacity-0"}`}
+                />
                 Manual Commit
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -357,15 +381,15 @@ export function TopNavbar() {
                   disabled={!activeTransactionId}
                   aria-label="Commit Transaction"
                   onClick={async () => {
-                    const ok = await commitTransaction()
-                    if (ok) toast.success("Transaction committed")
-                    else toast.error("Commit failed")
+                    const ok = await commitTransaction();
+                    if (ok) toast.success("Transaction committed");
+                    else toast.error("Commit failed");
                   }}
                   className="h-6 w-6 rounded-[3px]"
                 />
               }
             >
-              <GitCommitHorizontal className="size-3.5 text-ide-green" />
+              <GitCommitHorizontal className="text-ide-green size-3.5" />
             </TooltipTrigger>
             <TooltipContent>Commit Transaction</TooltipContent>
           </Tooltip>
@@ -379,15 +403,15 @@ export function TopNavbar() {
                   disabled={!activeTransactionId}
                   aria-label="Rollback Transaction"
                   onClick={async () => {
-                    const ok = await rollbackTransaction()
-                    if (ok) toast.info("Transaction rolled back")
-                    else toast.error("Rollback failed")
+                    const ok = await rollbackTransaction();
+                    if (ok) toast.info("Transaction rolled back");
+                    else toast.error("Rollback failed");
                   }}
                   className="h-6 w-6 rounded-[3px]"
                 />
               }
             >
-              <RotateCcw className="size-3.5 text-ide-amber" />
+              <RotateCcw className="text-ide-amber size-3.5" />
             </TooltipTrigger>
             <TooltipContent>Rollback Transaction</TooltipContent>
           </Tooltip>
@@ -403,7 +427,7 @@ export function TopNavbar() {
                 variant="ghost"
                 size="sm"
                 onClick={() => openConnectionDialog(null)}
-                className="hidden h-6 gap-1 rounded-[3px] px-2 text-xs text-muted-foreground hover:bg-ide-hover hover:text-foreground md:inline-flex"
+                className="text-muted-foreground hover:bg-ide-hover hover:text-foreground hidden h-6 gap-1 rounded-[3px] px-2 text-xs md:inline-flex"
               />
             }
           >
@@ -420,7 +444,7 @@ export function TopNavbar() {
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setSearchEverywhereOpen(true)}
-                className="h-6 w-6 rounded-[3px] text-muted-foreground hover:bg-ide-hover hover:text-foreground"
+                className="text-muted-foreground hover:bg-ide-hover hover:text-foreground h-6 w-6 rounded-[3px]"
               />
             }
           >
@@ -436,7 +460,7 @@ export function TopNavbar() {
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setCommandPaletteOpen(true)}
-                className="h-6 w-6 rounded-[3px] text-muted-foreground hover:bg-ide-hover hover:text-foreground"
+                className="text-muted-foreground hover:bg-ide-hover hover:text-foreground h-6 w-6 rounded-[3px]"
               />
             }
           >
@@ -448,17 +472,14 @@ export function TopNavbar() {
         {/* Theme Selector (10 Themes) */}
         <DropdownMenu>
           <DropdownMenuTrigger
-            className="flex h-6 w-6 items-center justify-center rounded-[3px] text-muted-foreground hover:bg-ide-hover hover:text-foreground"
+            className="text-muted-foreground hover:bg-ide-hover hover:text-foreground flex h-6 w-6 items-center justify-center rounded-[3px]"
             title="Select Theme"
           >
             <Palette className="size-3.5" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             {THEME_LIST.map((t) => (
-              <DropdownMenuItem
-                key={t.id}
-                onClick={() => setTheme(t.id as AppTheme)}
-              >
+              <DropdownMenuItem key={t.id} onClick={() => setTheme(t.id as AppTheme)}>
                 <span
                   className="mr-2 size-2.5 rounded-full border border-white/20"
                   style={{ backgroundColor: t.cssVars.background }}
@@ -477,7 +498,7 @@ export function TopNavbar() {
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setSettingsDialogOpen(true)}
-                className="h-6 w-6 rounded-[3px] text-muted-foreground hover:bg-ide-hover hover:text-foreground"
+                className="text-muted-foreground hover:bg-ide-hover hover:text-foreground h-6 w-6 rounded-[3px]"
               />
             }
           >
@@ -487,13 +508,15 @@ export function TopNavbar() {
         </Tooltip>
 
         <DropdownMenu>
-          <DropdownMenuTrigger className="ml-0.5 flex size-6 items-center justify-center rounded-full bg-ide-accent/20 text-ide-accent hover:bg-ide-accent/30">
+          <DropdownMenuTrigger className="bg-ide-accent/20 text-ide-accent hover:bg-ide-accent/30 ml-0.5 flex size-6 items-center justify-center rounded-full">
             <User className="size-3.5" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
             <div className="px-2 py-1.5 text-xs">
               <div className="font-medium">postgres_admin</div>
-              <div className="text-[11px] text-muted-foreground">Workspace: attendancekeeper</div>
+              <div className="text-muted-foreground text-[11px]">
+                Workspace: attendancekeeper
+              </div>
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => openConnectionDialog(activeConnectionId)}>
@@ -503,5 +526,5 @@ export function TopNavbar() {
         </DropdownMenu>
       </div>
     </header>
-  )
+  );
 }

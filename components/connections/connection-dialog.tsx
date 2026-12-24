@@ -1,12 +1,12 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { useForm } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
-import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
+import { zodResolver } from "@hookform/resolvers/zod";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import * as React from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -14,19 +14,19 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { useConnectionStore } from "@/stores/connection-store"
-import { useWorkspaceStore } from "@/stores/workspace-store"
-import type { DatabaseEngine, SslMode } from "@/types/database"
+} from "@/components/ui/select";
+import { useConnectionStore } from "@/stores/connection-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
+import type { DatabaseEngine, SslMode } from "@/types/database";
 
 const connectionSchema = z.object({
   name: z.string().min(1, "Connection name is required"),
@@ -39,9 +39,9 @@ const connectionSchema = z.object({
   sslMode: z.enum(["disable", "require", "verify-ca", "verify-full"]),
   connectionUrl: z.string().optional(),
   color: z.string().min(4),
-})
+});
 
-type ConnectionFormValues = z.infer<typeof connectionSchema>
+type ConnectionFormValues = z.infer<typeof connectionSchema>;
 
 const DEFAULT_PORTS: Record<DatabaseEngine, number> = {
   postgresql: 5432,
@@ -50,26 +50,26 @@ const DEFAULT_PORTS: Record<DatabaseEngine, number> = {
   sqlite: 0,
   mssql: 1433,
   mongodb: 27017,
-}
+};
 
-const COLOR_SWATCHES = ["#3574F0", "#57965C", "#E0A84C", "#E5534B", "#C792EA", "#2AACB8"]
+const COLOR_SWATCHES = ["#3574F0", "#57965C", "#E0A84C", "#E5534B", "#C792EA", "#2AACB8"];
 
 export function ConnectionDialog() {
   const { connectionDialogOpen, editingConnectionId, closeConnectionDialog } =
-    useWorkspaceStore()
+    useWorkspaceStore();
   const { connections, connectLiveServer, addConnection, updateConnection } =
-    useConnectionStore()
+    useConnectionStore();
 
-  const [testing, setTesting] = React.useState(false)
-  const [saving, setSaving] = React.useState(false)
+  const [testing, setTesting] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
   const [testResult, setTestResult] = React.useState<{
-    ok: boolean
-    message: string
-  } | null>(null)
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
   const editingConn = editingConnectionId
     ? connections.find((c) => c.id === editingConnectionId)
-    : null
+    : null;
 
   const form = useForm<ConnectionFormValues>({
     resolver: zodResolver(connectionSchema),
@@ -85,10 +85,10 @@ export function ConnectionDialog() {
       connectionUrl: "",
       color: "#3574F0",
     },
-  })
+  });
 
   React.useEffect(() => {
-    setTestResult(null)
+    setTestResult(null);
     if (editingConn) {
       form.reset({
         name: editingConn.name,
@@ -101,7 +101,7 @@ export function ConnectionDialog() {
         sslMode: editingConn.sslMode,
         connectionUrl: editingConn.connectionUrl ?? "",
         color: editingConn.color,
-      })
+      });
     } else {
       form.reset({
         name: "Local PostgreSQL",
@@ -114,16 +114,16 @@ export function ConnectionDialog() {
         sslMode: "disable",
         connectionUrl: "",
         color: "#3574F0",
-      })
+      });
     }
-  }, [editingConn, connectionDialogOpen, form])
+  }, [editingConn, connectionDialogOpen, form]);
 
   const handleTestConnection = async () => {
-    const valid = await form.trigger(["host", "database", "username"])
-    if (!valid) return
-    const values = form.getValues()
-    setTesting(true)
-    setTestResult(null)
+    const valid = await form.trigger(["host", "database", "username"]);
+    if (!valid) return;
+    const values = form.getValues();
+    setTesting(true);
+    setTestResult(null);
     try {
       const res = await fetch("/api/db/connections", {
         method: "POST",
@@ -135,74 +135,84 @@ export function ConnectionDialog() {
             ...values,
           },
         }),
-      })
+      });
       const data = (await res.json()) as {
-        ok: boolean
-        version?: string
-        latencyMs?: number
-        error?: string
-      }
+        ok: boolean;
+        version?: string;
+        latencyMs?: number;
+        error?: string;
+      };
       if (res.ok && data.ok) {
         setTestResult({
           ok: true,
           message: `Connected (${data.version}, ${data.latencyMs} ms)`,
-        })
-        toast.success(`Connection succeeded: ${data.version}`)
+        });
+        toast.success(`Connection succeeded: ${data.version}`);
       } else {
-        setTestResult({ ok: false, message: data.error || "Connection failed" })
-        toast.error(data.error || "Connection test failed")
+        setTestResult({ ok: false, message: data.error || "Connection failed" });
+        toast.error(data.error || "Connection test failed");
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Network error"
-      setTestResult({ ok: false, message: msg })
-      toast.error(msg)
+      const msg = err instanceof Error ? err.message : "Network error";
+      setTestResult({ ok: false, message: msg });
+      toast.error(msg);
     } finally {
-      setTesting(false)
+      setTesting(false);
     }
-  }
+  };
 
   const onSubmit = async (values: ConnectionFormValues) => {
-    if (values.engine === "postgresql" || values.engine === "mysql" || values.engine === "mariadb") {
-      setSaving(true)
+    if (
+      values.engine === "postgresql" ||
+      values.engine === "mysql" ||
+      values.engine === "mariadb"
+    ) {
+      setSaving(true);
       const res = await connectLiveServer({
         ...values,
         id: editingConn?.id,
-      })
-      setSaving(false)
+      });
+      setSaving(false);
       if (res.ok && res.connection) {
         toast.success(
-          `Connected to "${values.name}" — discovered ${res.connection.databases.length} database(s)`
-        )
-        closeConnectionDialog()
-        return
+          `Connected to "${values.name}" — discovered ${res.connection.databases.length} database(s)`,
+        );
+        closeConnectionDialog();
+        return;
       }
-      toast.error(res.error || "Could not connect to database server")
-      setTestResult({ ok: false, message: res.error || "Connection failed" })
-      return
+      toast.error(res.error || "Could not connect to database server");
+      setTestResult({ ok: false, message: res.error || "Connection failed" });
+      return;
     }
 
     if (editingConn) {
-      updateConnection(editingConn.id, values)
-      toast.success(`Updated "${values.name}"`)
+      updateConnection(editingConn.id, values);
+      toast.success(`Updated "${values.name}"`);
     } else {
-      addConnection(values)
-      toast.success(`Connected to "${values.name}"`)
+      addConnection(values);
+      toast.success(`Connected to "${values.name}"`);
     }
-    closeConnectionDialog()
-  }
+    closeConnectionDialog();
+  };
 
-  const currentEngine = form.watch("engine")
-  const currentColor = form.watch("color")
+  const currentEngine = form.watch("engine");
+  const currentColor = form.watch("color");
 
   return (
-    <Dialog open={connectionDialogOpen} onOpenChange={(open) => !open && closeConnectionDialog()}>
-      <DialogContent className="max-w-lg border-ide-border bg-ide-panel p-4 text-xs">
+    <Dialog
+      open={connectionDialogOpen}
+      onOpenChange={(open) => !open && closeConnectionDialog()}
+    >
+      <DialogContent className="border-ide-border bg-ide-panel max-w-lg p-4 text-xs">
         <DialogHeader>
           <DialogTitle className="text-sm font-semibold">
-            {editingConn ? `Data Source: ${editingConn.name}` : "New Data Source Connection"}
+            {editingConn
+              ? `Data Source: ${editingConn.name}`
+              : "New Data Source Connection"}
           </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">
-            Connect to a PostgreSQL or MySQL server to automatically discover all accessible databases.
+          <DialogDescription className="text-muted-foreground text-xs">
+            Connect to a PostgreSQL or MySQL server to automatically discover all
+            accessible databases.
           </DialogDescription>
         </DialogHeader>
 
@@ -215,10 +225,12 @@ export function ConnectionDialog() {
               <Input
                 id="conn-name"
                 {...form.register("name")}
-                className="h-7 rounded-[3px] bg-ide-surface text-xs"
+                className="bg-ide-surface h-7 rounded-[3px] text-xs"
               />
               {form.formState.errors.name && (
-                <p className="text-[10px] text-destructive">{form.formState.errors.name.message}</p>
+                <p className="text-destructive text-[10px]">
+                  {form.formState.errors.name.message}
+                </p>
               )}
             </div>
 
@@ -227,20 +239,20 @@ export function ConnectionDialog() {
               <Select
                 value={currentEngine}
                 onValueChange={(val) => {
-                  if (!val) return
-                  const eng = val as DatabaseEngine
-                  form.setValue("engine", eng)
-                  form.setValue("port", DEFAULT_PORTS[eng])
+                  if (!val) return;
+                  const eng = val as DatabaseEngine;
+                  form.setValue("engine", eng);
+                  form.setValue("port", DEFAULT_PORTS[eng]);
                   if (eng === "mysql" || eng === "mariadb") {
-                    form.setValue("database", "mysql")
-                    form.setValue("username", "root")
+                    form.setValue("database", "mysql");
+                    form.setValue("username", "root");
                   } else if (eng === "postgresql") {
-                    form.setValue("database", "postgres")
-                    form.setValue("username", "postgres")
+                    form.setValue("database", "postgres");
+                    form.setValue("username", "postgres");
                   }
                 }}
               >
-                <SelectTrigger className="h-7 rounded-[3px] bg-ide-surface text-xs">
+                <SelectTrigger className="bg-ide-surface h-7 rounded-[3px] text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -263,7 +275,7 @@ export function ConnectionDialog() {
               <Input
                 id="conn-host"
                 {...form.register("host")}
-                className="h-7 rounded-[3px] bg-ide-surface font-mono text-xs"
+                className="bg-ide-surface h-7 rounded-[3px] font-mono text-xs"
               />
             </div>
 
@@ -275,7 +287,7 @@ export function ConnectionDialog() {
                 id="conn-port"
                 type="number"
                 {...form.register("port", { valueAsNumber: true })}
-                className="h-7 rounded-[3px] bg-ide-surface font-mono text-xs"
+                className="bg-ide-surface h-7 rounded-[3px] font-mono text-xs"
               />
             </div>
           </div>
@@ -289,7 +301,7 @@ export function ConnectionDialog() {
                 id="conn-db"
                 {...form.register("database")}
                 placeholder="postgres"
-                className="h-7 rounded-[3px] bg-ide-surface font-mono text-xs"
+                className="bg-ide-surface h-7 rounded-[3px] font-mono text-xs"
               />
             </div>
 
@@ -298,10 +310,10 @@ export function ConnectionDialog() {
               <Select
                 value={form.watch("sslMode")}
                 onValueChange={(val) => {
-                  if (val) form.setValue("sslMode", val as SslMode)
+                  if (val) form.setValue("sslMode", val as SslMode);
                 }}
               >
-                <SelectTrigger className="h-7 rounded-[3px] bg-ide-surface text-xs">
+                <SelectTrigger className="bg-ide-surface h-7 rounded-[3px] text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -322,7 +334,7 @@ export function ConnectionDialog() {
               <Input
                 id="conn-user"
                 {...form.register("username")}
-                className="h-7 rounded-[3px] bg-ide-surface font-mono text-xs"
+                className="bg-ide-surface h-7 rounded-[3px] font-mono text-xs"
               />
             </div>
 
@@ -335,7 +347,7 @@ export function ConnectionDialog() {
                 type="password"
                 placeholder={editingConn ? "Leave blank to keep existing" : "••••••••"}
                 {...form.register("password")}
-                className="h-7 rounded-[3px] bg-ide-surface font-mono text-xs"
+                className="bg-ide-surface h-7 rounded-[3px] font-mono text-xs"
               />
             </div>
           </div>
@@ -348,7 +360,7 @@ export function ConnectionDialog() {
               id="conn-url"
               placeholder={`${currentEngine}://user@host:port/database`}
               {...form.register("connectionUrl")}
-              className="h-7 rounded-[3px] bg-ide-surface font-mono text-xs"
+              className="bg-ide-surface h-7 rounded-[3px] font-mono text-xs"
             />
           </div>
 
@@ -371,7 +383,7 @@ export function ConnectionDialog() {
 
           <div className="flex items-center justify-between pt-1">
             <div className="flex items-center gap-2">
-              <span className="text-[11px] text-muted-foreground">Color Tag:</span>
+              <span className="text-muted-foreground text-[11px]">Color Tag:</span>
               <div className="flex items-center gap-1.5">
                 {COLOR_SWATCHES.map((swatch) => (
                   <button
@@ -379,7 +391,9 @@ export function ConnectionDialog() {
                     type="button"
                     onClick={() => form.setValue("color", swatch)}
                     className={`size-4 rounded-full border-2 ${
-                      currentColor === swatch ? "border-foreground scale-110" : "border-transparent"
+                      currentColor === swatch
+                        ? "border-foreground scale-110"
+                        : "border-transparent"
                     }`}
                     style={{ backgroundColor: swatch }}
                   />
@@ -400,7 +414,7 @@ export function ConnectionDialog() {
             </Button>
           </div>
 
-          <DialogFooter className="border-t border-ide-border pt-3">
+          <DialogFooter className="border-ide-border border-t pt-3">
             <Button
               type="button"
               variant="ghost"
@@ -410,7 +424,12 @@ export function ConnectionDialog() {
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={saving} className="h-7 rounded-[3px]">
+            <Button
+              type="submit"
+              size="sm"
+              disabled={saving}
+              className="h-7 rounded-[3px]"
+            >
               {saving && <Loader2 className="mr-1.5 size-3 animate-spin" />}
               {editingConn ? "Save & Reconnect" : "Connect & Discover"}
             </Button>
@@ -418,5 +437,5 @@ export function ConnectionDialog() {
         </form>
       </DialogContent>
     </Dialog>
-  )
+  );
 }

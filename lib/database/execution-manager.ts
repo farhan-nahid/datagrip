@@ -1,155 +1,196 @@
-import type { PoolClient } from "pg"
-import type { PoolConnection } from "mysql2/promise"
+import type { PoolConnection } from "mysql2/promise";
+import type { PoolClient } from "pg";
 import {
-  quotePgIdent,
   type BackendQueryResult,
+  quotePgIdent,
   type ServerConnectionConfig,
-} from "@/lib/database/adapters/database-adapter"
-import { getMysqlPool, getPgPool } from "@/lib/database/connection-manager"
-import type { CellValue, RowRecord } from "@/types/database"
+} from "@/lib/database/adapters/database-adapter";
+import { getMysqlPool, getPgPool } from "@/lib/database/connection-manager";
+import type { CellValue, RowRecord } from "@/types/database";
 
-export const TRANSACTION_MAX_IDLE_MS = 10 * 60 * 1000
+export const TRANSACTION_MAX_IDLE_MS = 10 * 60 * 1000;
 
 interface ActiveQueryEntry {
-  executionId: string
-  sessionId: string
-  connectionId: string
-  database: string
-  engine: "postgresql" | "mysql" | "mariadb"
-  backendPid?: number
-  mysqlThreadId?: number
-  cancelled: boolean
-  cancelRequested: boolean
-  config: ServerConnectionConfig
+  executionId: string;
+  sessionId: string;
+  connectionId: string;
+  database: string;
+  engine: "postgresql" | "mysql" | "mariadb";
+  backendPid?: number;
+  mysqlThreadId?: number;
+  cancelled: boolean;
+  cancelRequested: boolean;
+  config: ServerConnectionConfig;
 }
 
 export interface ManagedTransaction {
-  id: string
-  sessionId: string
-  connectionId: string
-  database: string
-  schema?: string
-  engine: "postgresql" | "mysql" | "mariadb"
-  status: "active" | "committed" | "rolled_back"
-  createdAt: number
-  pgClient?: PoolClient
-  mysqlConn?: PoolConnection
-  cleanupTimer: ReturnType<typeof setTimeout>
-  config: ServerConnectionConfig
-  backendPid?: number
-  mysqlThreadId?: number
-  originalPgSearchPath?: string
-  basePgStatementTimeout?: string
-  baseMysqlTimeout?: string
+  id: string;
+  sessionId: string;
+  connectionId: string;
+  database: string;
+  schema?: string;
+  engine: "postgresql" | "mysql" | "mariadb";
+  status: "active" | "committed" | "rolled_back";
+  createdAt: number;
+  pgClient?: PoolClient;
+  mysqlConn?: PoolConnection;
+  cleanupTimer: ReturnType<typeof setTimeout>;
+  config: ServerConnectionConfig;
+  backendPid?: number;
+  mysqlThreadId?: number;
+  originalPgSearchPath?: string;
+  basePgStatementTimeout?: string;
+  baseMysqlTimeout?: string;
 }
 
 interface GlobalExecutionStore {
-  activeQueries: Map<string, ActiveQueryEntry>
-  transactions: Map<string, ManagedTransaction>
+  activeQueries: Map<string, ActiveQueryEntry>;
+  transactions: Map<string, ManagedTransaction>;
 }
 
-const globalForExec = globalThis as unknown as { __datagripExecStore?: GlobalExecutionStore }
+const globalForExec = globalThis as unknown as {
+  __datagripExecStore?: GlobalExecutionStore;
+};
 const execStore: GlobalExecutionStore = globalForExec.__datagripExecStore ?? {
   activeQueries: new Map(),
   transactions: new Map(),
-}
+};
 if (!globalForExec.__datagripExecStore) {
-  globalForExec.__datagripExecStore = execStore
+  globalForExec.__datagripExecStore = execStore;
 }
 
 function toCellValue(val: unknown): CellValue {
-  if (val === null || val === undefined) return null
-  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") return val
-  if (typeof val === "bigint") return val.toString()
-  if (Buffer.isBuffer(val)) return `0x${val.toString("hex")}`
-  if (val instanceof Uint8Array) return `0x${Buffer.from(val).toString("hex")}`
-  if (val instanceof Date) return val.toISOString()
+  if (val === null || val === undefined) return null;
+  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean")
+    return val;
+  if (typeof val === "bigint") return val.toString();
+  if (Buffer.isBuffer(val)) return `0x${val.toString("hex")}`;
+  if (val instanceof Uint8Array) return `0x${Buffer.from(val).toString("hex")}`;
+  if (val instanceof Date) return val.toISOString();
   try {
-    return JSON.stringify(val)
+    return JSON.stringify(val);
   } catch {
-    return String(val)
+    return String(val);
   }
 }
 
 function rowToRecord(row: Record<string, unknown>): RowRecord {
-  const mapped: RowRecord = {}
+  const mapped: RowRecord = {};
   for (const [k, v] of Object.entries(row)) {
-    mapped[k] = toCellValue(v)
+    mapped[k] = toCellValue(v);
   }
-  return mapped
+  return mapped;
 }
 
-function isConnectionLossError(error: unknown, engine: "postgresql" | "mysql" | "mariadb"): boolean {
-  const err = error as { code?: string; errno?: number; fatal?: boolean; message?: string } | null
-  if (!err) return false
-  const code = String(err.code ?? "")
+function isConnectionLossError(
+  error: unknown,
+  engine: "postgresql" | "mysql" | "mariadb",
+): boolean {
+  const err = error as {
+    code?: string;
+    errno?: number;
+    fatal?: boolean;
+    message?: string;
+  } | null;
+  if (!err) return false;
+  const code = String(err.code ?? "");
   if (engine === "postgresql") {
     return (
-      ["57P01", "57P02", "57P03", "08000", "08003", "08006", "08001", "08004", "08007", "ECONNRESET", "EPIPE", "ETIMEDOUT"].includes(
-        code
-      ) || /connection terminated|connection closed|not queryable/i.test(String(err.message ?? ""))
-    )
+      [
+        "57P01",
+        "57P02",
+        "57P03",
+        "08000",
+        "08003",
+        "08006",
+        "08001",
+        "08004",
+        "08007",
+        "ECONNRESET",
+        "EPIPE",
+        "ETIMEDOUT",
+      ].includes(code) ||
+      /connection terminated|connection closed|not queryable/i.test(
+        String(err.message ?? ""),
+      )
+    );
   }
   return (
-    ["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE", "ETIMEDOUT", "ECONNREFUSED", "ER_SERVER_SHUTDOWN"].includes(code) ||
+    [
+      "PROTOCOL_CONNECTION_LOST",
+      "ECONNRESET",
+      "EPIPE",
+      "ETIMEDOUT",
+      "ECONNREFUSED",
+      "ER_SERVER_SHUTDOWN",
+    ].includes(code) ||
     err.fatal === true ||
     err.errno === 2006 ||
     err.errno === 1927 ||
     err.errno === 2013 ||
     err.errno === 1053 ||
-    /connection was killed|connection lost|server closed the connection/i.test(String(err.message ?? ""))
-  )
+    /connection was killed|connection lost|server closed the connection/i.test(
+      String(err.message ?? ""),
+    )
+  );
 }
 
-function isUserCancellationError(error: unknown, engine: "postgresql" | "mysql" | "mariadb"): boolean {
-  const err = error as { code?: string; errno?: number; message?: string } | null
-  if (!err) return false
-  const code = String(err.code ?? "")
-  const message = String(err.message ?? "")
+function isUserCancellationError(
+  error: unknown,
+  engine: "postgresql" | "mysql" | "mariadb",
+): boolean {
+  const err = error as { code?: string; errno?: number; message?: string } | null;
+  if (!err) return false;
+  const code = String(err.code ?? "");
+  const message = String(err.message ?? "");
   if (engine === "postgresql") {
-    if (code !== "57014") return false
+    if (code !== "57014") return false;
     // statement_timeout also uses SQLSTATE 57014; only map explicit user
     // cancellation (pg_cancel_backend) to the cancellation message.
-    return /user request/i.test(message) && !/statement timeout/i.test(message)
+    return /user request/i.test(message) && !/statement timeout/i.test(message);
   }
-  return code === "ER_QUERY_INTERRUPTED" || err.errno === 1317
+  return code === "ER_QUERY_INTERRUPTED" || err.errno === 1317;
 }
 
 function mysqlTimeoutVariable(engine: "postgresql" | "mysql" | "mariadb"): string {
-  return engine === "mariadb" ? "max_statement_time" : "max_execution_time"
+  return engine === "mariadb" ? "max_statement_time" : "max_execution_time";
 }
 
 function mysqlTimeoutAssignment(engine: "mysql" | "mariadb", timeoutMs: number): string {
-  const safeMs = Math.floor(timeoutMs)
+  const safeMs = Math.floor(timeoutMs);
   if (engine === "mariadb") {
-    return `SET SESSION max_statement_time = ${(safeMs / 1000).toFixed(3)}`
+    return `SET SESSION max_statement_time = ${(safeMs / 1000).toFixed(3)}`;
   }
-  return `SET SESSION max_execution_time = ${safeMs}`
+  return `SET SESSION max_execution_time = ${safeMs}`;
 }
 
 function parseMysqlTimeoutValue(raw: unknown): string {
-  if (typeof raw === "number" && Number.isFinite(raw)) return String(raw)
-  const parsed = Number(raw)
-  return Number.isFinite(parsed) ? String(parsed) : "0"
+  if (typeof raw === "number" && Number.isFinite(raw)) return String(raw);
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? String(parsed) : "0";
 }
 
 function normalizeMysqlTimeoutForRestore(raw: string): string {
-  const parsed = Number(raw)
-  return Number.isFinite(parsed) ? String(parsed) : "0"
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? String(parsed) : "0";
 }
 
-function formatPgResult(res: {
-  fields?: Array<{ name: string; dataTypeID?: number }>
-  rows?: Array<Record<string, unknown>>
-  rowCount?: number | null
-  command?: string
-}, start: number, statusPrefix?: string): BackendQueryResult {
-  const executionTimeMs = Math.max(1, Math.round(performance.now() - start))
+function formatPgResult(
+  res: {
+    fields?: Array<{ name: string; dataTypeID?: number }>;
+    rows?: Record<string, unknown>[];
+    rowCount?: number | null;
+    command?: string;
+  },
+  start: number,
+  statusPrefix?: string,
+): BackendQueryResult {
+  const executionTimeMs = Math.max(1, Math.round(performance.now() - start));
   const columns = (res.fields ?? []).map((f) => ({
     name: f.name,
     dataType: String(f.dataTypeID ?? ""),
-  }))
-  const rows: RowRecord[] = (res.rows ?? []).map((row) => rowToRecord(row))
+  }));
+  const rows: RowRecord[] = (res.rows ?? []).map((row) => rowToRecord(row));
   return {
     columns,
     rows,
@@ -162,25 +203,25 @@ function formatPgResult(res: {
           ? `${res.command} (${statusPrefix}, ${res.rowCount ?? 0} rows affected)`
           : `${res.command} completed (${res.rowCount ?? 0} rows affected)`
         : undefined,
-  }
+  };
 }
 
 function formatMysqlResult(
   rawRows: unknown,
   fields: Array<{ name: string }> | undefined,
   start: number,
-  statusPrefix?: string
+  statusPrefix?: string,
 ): BackendQueryResult {
-  const executionTimeMs = Math.max(1, Math.round(performance.now() - start))
+  const executionTimeMs = Math.max(1, Math.round(performance.now() - start));
   if (Array.isArray(rawRows)) {
-    const cols = (fields ?? []).map((f) => ({ name: f.name, dataType: "mysql" }))
-    const rows: RowRecord[] = (rawRows as Array<Record<string, unknown>>).map((row) =>
-      rowToRecord(row)
-    )
-    return { columns: cols, rows, rowCount: rows.length, executionTimeMs }
+    const cols = (fields ?? []).map((f) => ({ name: f.name, dataType: "mysql" }));
+    const rows: RowRecord[] = (rawRows as Record<string, unknown>[]).map((row) =>
+      rowToRecord(row),
+    );
+    return { columns: cols, rows, rowCount: rows.length, executionTimeMs };
   }
-  const okPacket = rawRows as { affectedRows?: number }
-  const affected = okPacket.affectedRows ?? 0
+  const okPacket = rawRows as { affectedRows?: number };
+  const affected = okPacket.affectedRows ?? 0;
   return {
     columns: [{ name: "status", dataType: "text" }],
     rows: [
@@ -193,110 +234,122 @@ function formatMysqlResult(
     rowCount: 1,
     affectedRows: okPacket.affectedRows,
     executionTimeMs,
-  }
+  };
 }
 
 async function restorePgSession(
   client: PoolClient,
   originalStatementTimeout: string,
-  originalSearchPath: string
+  originalSearchPath: string,
 ): Promise<boolean> {
   try {
     await client.query(
       "SELECT set_config('statement_timeout', $1, false), set_config('search_path', $2, false)",
-      [originalStatementTimeout, originalSearchPath]
-    )
-    return true
+      [originalStatementTimeout, originalSearchPath],
+    );
+    return true;
   } catch {
-    return false
+    return false;
   }
 }
 
 function registerActiveQuery(entry: ActiveQueryEntry): void {
-  execStore.activeQueries.set(entry.executionId, entry)
+  execStore.activeQueries.set(entry.executionId, entry);
 }
 
-function scheduleTransactionCleanup(txId: string, sessionId: string): ReturnType<typeof setTimeout> {
+function scheduleTransactionCleanup(
+  txId: string,
+  sessionId: string,
+): ReturnType<typeof setTimeout> {
   const timer = setTimeout(() => {
-    void rollbackManagedTransaction(txId, sessionId).catch(() => {})
-  }, TRANSACTION_MAX_IDLE_MS)
+    void rollbackManagedTransaction(txId, sessionId).catch(() => {});
+  }, TRANSACTION_MAX_IDLE_MS);
   if (typeof timer === "object" && timer && "unref" in timer) {
-    ;(timer as { unref?: () => void }).unref?.()
+    (timer as { unref?: () => void }).unref?.();
   }
-  return timer
+  return timer;
 }
 
 function touchManagedTransaction(tx: ManagedTransaction): void {
-  if (tx.status !== "active") return
-  if (execStore.transactions.get(tx.id) !== tx) return
-  clearTimeout(tx.cleanupTimer)
-  tx.cleanupTimer = scheduleTransactionCleanup(tx.id, tx.sessionId)
+  if (tx.status !== "active") return;
+  if (execStore.transactions.get(tx.id) !== tx) return;
+  clearTimeout(tx.cleanupTimer);
+  tx.cleanupTimer = scheduleTransactionCleanup(tx.id, tx.sessionId);
 }
 
 function destroyManagedTransaction(txId: string): void {
-  const tx = execStore.transactions.get(txId)
-  if (!tx) return
-  clearTimeout(tx.cleanupTimer)
-  execStore.transactions.delete(txId)
+  const tx = execStore.transactions.get(txId);
+  if (!tx) return;
+  clearTimeout(tx.cleanupTimer);
+  execStore.transactions.delete(txId);
   try {
-    if (tx.pgClient) tx.pgClient.release(true)
-    else if (tx.mysqlConn) tx.mysqlConn.destroy()
+    if (tx.pgClient) tx.pgClient.release(true);
+    else if (tx.mysqlConn) tx.mysqlConn.destroy();
   } catch {
     // Connection is already unusable.
   }
 }
 
 export async function executeManagedQuery(params: {
-  config: ServerConnectionConfig
-  sessionId: string
-  database: string
-  schema?: string
-  sql: string
-  executionId?: string
-  transactionId?: string
-  timeoutMs?: number
+  config: ServerConnectionConfig;
+  sessionId: string;
+  database: string;
+  schema?: string;
+  sql: string;
+  executionId?: string;
+  transactionId?: string;
+  timeoutMs?: number;
 }): Promise<BackendQueryResult & { cancelled?: boolean }> {
-  const { config, sessionId, database, schema, sql, executionId, transactionId, timeoutMs } =
-    params
+  const {
+    config,
+    sessionId,
+    database,
+    schema,
+    sql,
+    executionId,
+    transactionId,
+    timeoutMs,
+  } = params;
 
   // If running inside an active pinned transaction
   if (transactionId) {
-    const tx = execStore.transactions.get(transactionId)
+    const tx = execStore.transactions.get(transactionId);
     if (
       !tx ||
       tx.sessionId !== sessionId ||
       tx.connectionId !== config.id ||
       tx.status !== "active"
     ) {
-      throw new Error("Transaction is not active or unauthorized.")
+      throw new Error("Transaction is not active or unauthorized.");
     }
-    return runOnPinnedTransaction(tx, sessionId, sql, executionId, timeoutMs)
+    return runOnPinnedTransaction(tx, sessionId, sql, executionId, timeoutMs);
   }
 
-  const execId = executionId || `exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const execId =
+    executionId || `exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
   if (config.engine === "postgresql") {
-    const pool = getPgPool(config, database || config.database || "postgres")
-    const client = await pool.connect()
-    const start = performance.now()
-    let destroyClient = false
-    let entry: ActiveQueryEntry | undefined
-    let originalStatementTimeout = "0"
-    let originalSearchPath = '"$user", public'
-    let stateCaptured = false
-    let stateChanged = false
+    const pool = getPgPool(config, database || config.database || "postgres");
+    const client = await pool.connect();
+    const start = performance.now();
+    let destroyClient = false;
+    let entry: ActiveQueryEntry | undefined;
+    let originalStatementTimeout = "0";
+    let originalSearchPath = '"$user", public';
+    let stateCaptured = false;
+    let stateChanged = false;
     try {
       const stateRes = await client.query<{
-        pid: number
-        statement_timeout: string
-        search_path: string
+        pid: number;
+        statement_timeout: string;
+        search_path: string;
       }>(
-        "SELECT pg_backend_pid() AS pid, current_setting('statement_timeout') AS statement_timeout, current_setting('search_path') AS search_path"
-      )
-      const pid = stateRes.rows[0]?.pid
-      originalStatementTimeout = stateRes.rows[0]?.statement_timeout ?? "0"
-      originalSearchPath = stateRes.rows[0]?.search_path ?? '"$user", public'
-      stateCaptured = true
+        "SELECT pg_backend_pid() AS pid, current_setting('statement_timeout') AS statement_timeout, current_setting('search_path') AS search_path",
+      );
+      const pid = stateRes.rows[0]?.pid;
+      originalStatementTimeout = stateRes.rows[0]?.statement_timeout ?? "0";
+      originalSearchPath = stateRes.rows[0]?.search_path ?? '"$user", public';
+      stateCaptured = true;
 
       entry = {
         executionId: execId,
@@ -308,81 +361,84 @@ export async function executeManagedQuery(params: {
         cancelled: false,
         cancelRequested: false,
         config,
-      }
-      registerActiveQuery(entry)
+      };
+      registerActiveQuery(entry);
 
       if (timeoutMs && timeoutMs >= 500) {
         await client.query("SELECT set_config('statement_timeout', $1, false)", [
           String(Math.floor(timeoutMs)),
-        ])
-        stateChanged = true
+        ]);
+        stateChanged = true;
       }
       if (schema) {
         await client.query("SELECT set_config('search_path', $1, false)", [
           `${quotePgIdent(schema)}, public`,
-        ])
-        stateChanged = true
+        ]);
+        stateChanged = true;
       }
 
-      let res: Parameters<typeof formatPgResult>[0] | undefined
-      let queryError: unknown
+      let res: Parameters<typeof formatPgResult>[0] | undefined;
+      let queryError: unknown;
       try {
-        res = await client.query(sql)
+        res = await client.query(sql);
       } catch (err) {
-        queryError = err
+        queryError = err;
       }
-      const wasCancelled = entry.cancelled
-      const wasCancelRequested = entry.cancelRequested
+      const wasCancelled = entry.cancelled;
+      const wasCancelRequested = entry.cancelRequested;
       if (
         queryError &&
         wasCancelRequested &&
         isUserCancellationError(queryError, "postgresql")
       ) {
-        entry.cancelled = true
+        entry.cancelled = true;
       }
-      execStore.activeQueries.delete(execId)
-      entry = undefined
+      execStore.activeQueries.delete(execId);
+      entry = undefined;
 
       if (queryError) {
-        if (wasCancelled || (wasCancelRequested && isUserCancellationError(queryError, "postgresql"))) {
-          throw new Error("Query cancelled by user.")
+        if (
+          wasCancelled ||
+          (wasCancelRequested && isUserCancellationError(queryError, "postgresql"))
+        ) {
+          throw new Error("Query cancelled by user.");
         }
-        throw queryError
+        throw queryError;
       }
-      return formatPgResult(res!, start)
+      return formatPgResult(res!, start);
     } catch (err) {
-      if (isConnectionLossError(err, "postgresql")) destroyClient = true
-      if (entry?.cancelled) throw new Error("Query cancelled by user.")
-      throw err
+      if (isConnectionLossError(err, "postgresql")) destroyClient = true;
+      if (entry?.cancelled) throw new Error("Query cancelled by user.");
+      throw err;
     } finally {
-      if (entry) execStore.activeQueries.delete(execId)
+      if (entry) execStore.activeQueries.delete(execId);
       if (stateCaptured && stateChanged && !destroyClient) {
         const restored = await restorePgSession(
           client,
           originalStatementTimeout,
-          originalSearchPath
-        )
-        if (!restored) destroyClient = true
+          originalSearchPath,
+        );
+        if (!restored) destroyClient = true;
       }
-      client.release(destroyClient ? true : undefined)
+      client.release(destroyClient ? true : undefined);
     }
   }
 
   if (config.engine === "mysql" || config.engine === "mariadb") {
-    const pool = getMysqlPool(config, database)
-    const conn = await pool.getConnection()
-    const start = performance.now()
-    let destroyConn = false
-    let entry: ActiveQueryEntry | undefined
-    const timeoutVar = mysqlTimeoutVariable(config.engine)
-    let originalTimeout = "0"
-    let stateCaptured = false
-    let stateChanged = false
+    const pool = getMysqlPool(config, database);
+    const conn = await pool.getConnection();
+    const start = performance.now();
+    let destroyConn = false;
+    let entry: ActiveQueryEntry | undefined;
+    const timeoutVar = mysqlTimeoutVariable(config.engine);
+    let originalTimeout = "0";
+    let stateCaptured = false;
+    let stateChanged = false;
     try {
-      const [baseRows] = await conn.query(`SELECT @@SESSION.${timeoutVar} AS v`)
-      const baseRow = (baseRows as Array<{ v: unknown }>)[0]
-      originalTimeout = parseMysqlTimeoutValue(baseRow?.v)
-      stateCaptured = true
+      const [baseRows] = await conn.query(`SELECT @@SESSION.${timeoutVar} AS v`);
+      const baseRow = (baseRows as Array<{ v: unknown }>)[0];
+      originalTimeout = parseMysqlTimeoutValue(baseRow?.v);
+      stateCaptured = true;
 
       entry = {
         executionId: execId,
@@ -394,129 +450,134 @@ export async function executeManagedQuery(params: {
         cancelled: false,
         cancelRequested: false,
         config,
-      }
-      registerActiveQuery(entry)
+      };
+      registerActiveQuery(entry);
 
       if (timeoutMs && timeoutMs >= 500) {
-        await conn.query(mysqlTimeoutAssignment(config.engine, timeoutMs))
-        stateChanged = true
+        await conn.query(mysqlTimeoutAssignment(config.engine, timeoutMs));
+        stateChanged = true;
       }
 
-      let rawRows: unknown
-      let fields: Array<{ name: string }> | undefined
-      let queryError: unknown
+      let rawRows: unknown;
+      let fields: Array<{ name: string }> | undefined;
+      let queryError: unknown;
       try {
-        ;[rawRows, fields] = await conn.query(sql)
+        [rawRows, fields] = await conn.query(sql);
       } catch (err) {
-        queryError = err
+        queryError = err;
       }
-      const wasCancelled = entry.cancelled
-      const wasCancelRequested = entry.cancelRequested
+      const wasCancelled = entry.cancelled;
+      const wasCancelRequested = entry.cancelRequested;
       if (
         queryError &&
         wasCancelRequested &&
         isUserCancellationError(queryError, config.engine)
       ) {
-        entry.cancelled = true
+        entry.cancelled = true;
       }
-      execStore.activeQueries.delete(execId)
-      entry = undefined
+      execStore.activeQueries.delete(execId);
+      entry = undefined;
 
       if (queryError) {
-        if (wasCancelled || (wasCancelRequested && isUserCancellationError(queryError, config.engine))) {
-          throw new Error("Query cancelled by user.")
+        if (
+          wasCancelled ||
+          (wasCancelRequested && isUserCancellationError(queryError, config.engine))
+        ) {
+          throw new Error("Query cancelled by user.");
         }
-        throw queryError
+        throw queryError;
       }
-      return formatMysqlResult(rawRows, fields, start)
+      return formatMysqlResult(rawRows, fields, start);
     } catch (err) {
-      if (isConnectionLossError(err, config.engine)) destroyConn = true
-      if (entry?.cancelled) throw new Error("Query cancelled by user.")
-      throw err
+      if (isConnectionLossError(err, config.engine)) destroyConn = true;
+      if (entry?.cancelled) throw new Error("Query cancelled by user.");
+      throw err;
     } finally {
-      if (entry) execStore.activeQueries.delete(execId)
+      if (entry) execStore.activeQueries.delete(execId);
       if (stateCaptured && stateChanged && !destroyConn) {
         try {
-          await conn.query(`SET SESSION ${timeoutVar} = ${normalizeMysqlTimeoutForRestore(originalTimeout)}`)
+          await conn.query(
+            `SET SESSION ${timeoutVar} = ${normalizeMysqlTimeoutForRestore(originalTimeout)}`,
+          );
         } catch {
-          destroyConn = true
+          destroyConn = true;
         }
       }
-      if (destroyConn) conn.destroy()
-      else conn.release()
+      if (destroyConn) conn.destroy();
+      else conn.release();
     }
   }
 
-  throw new Error(`Unsupported engine "${config.engine}"`)
+  throw new Error(`Unsupported engine "${config.engine}"`);
 }
 
 export async function cancelActiveQuery(
   executionId: string,
-  sessionId: string
+  sessionId: string,
 ): Promise<{ ok: boolean; message: string }> {
-  const entry = execStore.activeQueries.get(executionId)
+  const entry = execStore.activeQueries.get(executionId);
   if (!entry) {
-    return { ok: false, message: "Query already completed or not found." }
+    return { ok: false, message: "Query already completed or not found." };
   }
   if (entry.sessionId !== sessionId) {
-    throw new Error("Unauthorized: cannot cancel another session's query.")
+    throw new Error("Unauthorized: cannot cancel another session's query.");
   }
   if (entry.cancelled) {
-    return { ok: true, message: "Cancellation already confirmed for this query." }
+    return { ok: true, message: "Cancellation already confirmed for this query." };
   }
   if (entry.cancelRequested) {
-    return { ok: false, message: "Cancellation is already in progress for this query." }
+    return { ok: false, message: "Cancellation is already in progress for this query." };
   }
 
-  entry.cancelRequested = true
+  entry.cancelRequested = true;
   try {
     if (entry.engine === "postgresql" && entry.backendPid) {
-      const pool = getPgPool(entry.config, entry.database)
+      const pool = getPgPool(entry.config, entry.database);
       const res = await pool.query<{ cancelled: boolean }>(
         "SELECT pg_cancel_backend($1) AS cancelled",
-        [entry.backendPid]
-      )
-      const cancelled = Boolean(res.rows[0]?.cancelled)
+        [entry.backendPid],
+      );
+      const cancelled = Boolean(res.rows[0]?.cancelled);
       if (!cancelled) {
-        entry.cancelRequested = false
+        entry.cancelRequested = false;
         return {
           ok: false,
           message: `PostgreSQL backend PID ${entry.backendPid} did not accept cancellation (the query may have already completed).`,
-        }
+        };
       }
-      if (
-        execStore.activeQueries.get(executionId) !== entry &&
-        !entry.cancelled
-      ) {
-        entry.cancelRequested = false
-        return { ok: false, message: "Query already completed or not found." }
+      if (execStore.activeQueries.get(executionId) !== entry && !entry.cancelled) {
+        entry.cancelRequested = false;
+        return { ok: false, message: "Query already completed or not found." };
       }
-      entry.cancelled = true
-      return { ok: true, message: `Cancelled PostgreSQL backend PID ${entry.backendPid}` }
+      entry.cancelled = true;
+      return {
+        ok: true,
+        message: `Cancelled PostgreSQL backend PID ${entry.backendPid}`,
+      };
     }
 
     if ((entry.engine === "mysql" || entry.engine === "mariadb") && entry.mysqlThreadId) {
-      const pool = getMysqlPool(entry.config, entry.database)
-      await pool.query("KILL QUERY ?", [entry.mysqlThreadId])
+      const pool = getMysqlPool(entry.config, entry.database);
+      await pool.query("KILL QUERY ?", [entry.mysqlThreadId]);
       // KILL QUERY is accepted by the server for this thread. In MySQL a
       // cancelled SLEEP() can return normally before the KILL reply arrives,
       // so do not downgrade an accepted cancellation to "not found".
-      entry.cancelled = true
+      entry.cancelled = true;
       return {
         ok: true,
         message: `Cancelled ${entry.engine === "mariadb" ? "MariaDB" : "MySQL"} thread ${entry.mysqlThreadId}`,
-      }
+      };
     }
 
-    entry.cancelRequested = false
-    return { ok: false, message: "Backend process ID unavailable for cancellation." }
+    entry.cancelRequested = false;
+    return { ok: false, message: "Backend process ID unavailable for cancellation." };
   } catch (error) {
-    entry.cancelRequested = false
-    const message = error instanceof Error ? error.message : "Unknown backend error"
+    entry.cancelRequested = false;
+    const message = error instanceof Error ? error.message : "Unknown backend error";
     return {
       ok: false,
       message: `Failed to cancel query: ${message}`,
-    }
+    };
   }
 }
 
@@ -525,13 +586,14 @@ async function runOnPinnedTransaction(
   sessionId: string,
   sql: string,
   executionId?: string,
-  timeoutMs?: number
+  timeoutMs?: number,
 ): Promise<BackendQueryResult> {
-  const execId = executionId || `tx-exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  const start = performance.now()
+  const execId =
+    executionId || `tx-exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const start = performance.now();
 
   if (tx.engine === "postgresql" && tx.pgClient) {
-    const client = tx.pgClient
+    const client = tx.pgClient;
     const entry: ActiveQueryEntry = {
       executionId: execId,
       sessionId,
@@ -542,51 +604,58 @@ async function runOnPinnedTransaction(
       cancelled: false,
       cancelRequested: false,
       config: tx.config,
-    }
-    registerActiveQuery(entry)
+    };
+    registerActiveQuery(entry);
     try {
       // Transaction-local timeout is reset (from the transaction's captured base
       // timeout) before every statement so a prior query's timeout cannot leak
       // into the next statement of the same transaction.
       const effectiveTimeout =
-        timeoutMs && timeoutMs >= 500 ? String(Math.floor(timeoutMs)) : tx.basePgStatementTimeout ?? "0"
-      let res: Parameters<typeof formatPgResult>[0] | undefined
-      let queryError: unknown
+        timeoutMs && timeoutMs >= 500
+          ? String(Math.floor(timeoutMs))
+          : (tx.basePgStatementTimeout ?? "0");
+      let res: Parameters<typeof formatPgResult>[0] | undefined;
+      let queryError: unknown;
       try {
-        await client.query("SELECT set_config('statement_timeout', $1, true)", [effectiveTimeout])
-        res = await client.query(sql)
+        await client.query("SELECT set_config('statement_timeout', $1, true)", [
+          effectiveTimeout,
+        ]);
+        res = await client.query(sql);
       } catch (err) {
-        queryError = err
+        queryError = err;
       }
-      const wasCancelled = entry.cancelled
-      const wasCancelRequested = entry.cancelRequested
+      const wasCancelled = entry.cancelled;
+      const wasCancelRequested = entry.cancelRequested;
       if (
         queryError &&
         wasCancelRequested &&
         isUserCancellationError(queryError, "postgresql")
       ) {
-        entry.cancelled = true
+        entry.cancelled = true;
       }
-      execStore.activeQueries.delete(execId)
+      execStore.activeQueries.delete(execId);
 
       if (queryError) {
-        const connectionLost = isConnectionLossError(queryError, "postgresql")
-        if (connectionLost) destroyManagedTransaction(tx.id)
-        if (wasCancelled || (wasCancelRequested && isUserCancellationError(queryError, "postgresql"))) {
-          throw new Error("Query cancelled by user.")
+        const connectionLost = isConnectionLossError(queryError, "postgresql");
+        if (connectionLost) destroyManagedTransaction(tx.id);
+        if (
+          wasCancelled ||
+          (wasCancelRequested && isUserCancellationError(queryError, "postgresql"))
+        ) {
+          throw new Error("Query cancelled by user.");
         }
-        throw queryError
+        throw queryError;
       }
-      return formatPgResult(res!, start, "tx active")
+      return formatPgResult(res!, start, "tx active");
     } finally {
-      execStore.activeQueries.delete(execId)
-      touchManagedTransaction(tx)
+      execStore.activeQueries.delete(execId);
+      touchManagedTransaction(tx);
     }
   }
 
   if ((tx.engine === "mysql" || tx.engine === "mariadb") && tx.mysqlConn) {
-    const conn = tx.mysqlConn
-    const timeoutVar = mysqlTimeoutVariable(tx.engine)
+    const conn = tx.mysqlConn;
+    const timeoutVar = mysqlTimeoutVariable(tx.engine);
     const entry: ActiveQueryEntry = {
       executionId: execId,
       sessionId,
@@ -597,97 +666,104 @@ async function runOnPinnedTransaction(
       cancelled: false,
       cancelRequested: false,
       config: tx.config,
-    }
-    registerActiveQuery(entry)
-    let txDestroyed = false
+    };
+    registerActiveQuery(entry);
+    let txDestroyed = false;
     try {
-      let rawRows: unknown
-      let fields: Array<{ name: string }> | undefined
-      let queryError: unknown
+      let rawRows: unknown;
+      let fields: Array<{ name: string }> | undefined;
+      let queryError: unknown;
       try {
         if (timeoutMs && timeoutMs >= 500) {
-          await conn.query(mysqlTimeoutAssignment(tx.engine, timeoutMs))
+          await conn.query(mysqlTimeoutAssignment(tx.engine, timeoutMs));
         } else if (tx.baseMysqlTimeout !== undefined) {
-          await conn.query(`SET SESSION ${timeoutVar} = ${normalizeMysqlTimeoutForRestore(tx.baseMysqlTimeout)}`)
+          await conn.query(
+            `SET SESSION ${timeoutVar} = ${normalizeMysqlTimeoutForRestore(tx.baseMysqlTimeout)}`,
+          );
         }
-        ;[rawRows, fields] = await conn.query(sql)
+        [rawRows, fields] = await conn.query(sql);
       } catch (err) {
-        queryError = err
+        queryError = err;
       }
-      const wasCancelled = entry.cancelled
-      const wasCancelRequested = entry.cancelRequested
+      const wasCancelled = entry.cancelled;
+      const wasCancelRequested = entry.cancelRequested;
       if (
         queryError &&
         wasCancelRequested &&
         isUserCancellationError(queryError, tx.engine)
       ) {
-        entry.cancelled = true
+        entry.cancelled = true;
       }
-      execStore.activeQueries.delete(execId)
+      execStore.activeQueries.delete(execId);
 
       if (queryError) {
         if (isConnectionLossError(queryError, tx.engine)) {
-          destroyManagedTransaction(tx.id)
-          txDestroyed = true
+          destroyManagedTransaction(tx.id);
+          txDestroyed = true;
         }
-        if (wasCancelled || (wasCancelRequested && isUserCancellationError(queryError, tx.engine))) {
-          throw new Error("Query cancelled by user.")
+        if (
+          wasCancelled ||
+          (wasCancelRequested && isUserCancellationError(queryError, tx.engine))
+        ) {
+          throw new Error("Query cancelled by user.");
         }
-        throw queryError
+        throw queryError;
       }
-      return formatMysqlResult(rawRows, fields, start, "tx active")
+      return formatMysqlResult(rawRows, fields, start, "tx active");
     } finally {
-      execStore.activeQueries.delete(execId)
+      execStore.activeQueries.delete(execId);
       if (!txDestroyed && tx.baseMysqlTimeout !== undefined) {
         try {
-          await conn.query(`SET SESSION ${timeoutVar} = ${normalizeMysqlTimeoutForRestore(tx.baseMysqlTimeout)}`)
+          await conn.query(
+            `SET SESSION ${timeoutVar} = ${normalizeMysqlTimeoutForRestore(tx.baseMysqlTimeout)}`,
+          );
         } catch {
-          destroyManagedTransaction(tx.id)
+          destroyManagedTransaction(tx.id);
         }
       }
-      if (!txDestroyed) touchManagedTransaction(tx)
+      if (!txDestroyed) touchManagedTransaction(tx);
     }
   }
 
-  throw new Error("Transaction client is not available.")
+  throw new Error("Transaction client is not available.");
 }
 
 export async function beginManagedTransaction(params: {
-  config: ServerConnectionConfig
-  sessionId: string
-  database: string
-  schema?: string
+  config: ServerConnectionConfig;
+  sessionId: string;
+  database: string;
+  schema?: string;
 }): Promise<{ transactionId: string; createdAt: number }> {
-  const { config, sessionId, database, schema } = params
-  const txId = `tx-${crypto.randomUUID()}`
-  const createdAt = Date.now()
+  const { config, sessionId, database, schema } = params;
+  const txId = `tx-${crypto.randomUUID()}`;
+  const createdAt = Date.now();
 
   if (config.engine === "postgresql") {
-    const pool = getPgPool(config, database || config.database || "postgres")
-    const client = await pool.connect()
-    let originalPgSearchPath: string
-    let basePgStatementTimeout: string
-    let backendPid: number
+    const pool = getPgPool(config, database || config.database || "postgres");
+    const client = await pool.connect();
+    let originalPgSearchPath: string;
+    let basePgStatementTimeout: string;
+    let backendPid: number;
     try {
       const stateRes = await client.query<{
-        pid: number
-        statement_timeout: string
-        search_path: string
+        pid: number;
+        statement_timeout: string;
+        search_path: string;
       }>(
-        "SELECT pg_backend_pid() AS pid, current_setting('statement_timeout') AS statement_timeout, current_setting('search_path') AS search_path"
-      )
-      backendPid = stateRes.rows[0]?.pid
-      originalPgSearchPath = stateRes.rows[0]?.search_path ?? '"$user", public'
-      basePgStatementTimeout = stateRes.rows[0]?.statement_timeout ?? "0"
+        "SELECT pg_backend_pid() AS pid, current_setting('statement_timeout') AS statement_timeout, current_setting('search_path') AS search_path",
+      );
+      backendPid = stateRes.rows[0]?.pid;
+      originalPgSearchPath = stateRes.rows[0]?.search_path ?? '"$user", public';
+      basePgStatementTimeout = stateRes.rows[0]?.statement_timeout ?? "0";
       if (schema) {
         await client.query("SELECT set_config('search_path', $1, false)", [
           `${quotePgIdent(schema)}, public`,
-        ])
+        ]);
       }
-      await client.query("BEGIN;")
+      await client.query("BEGIN;");
     } catch (err) {
-      client.release(true)
-      throw err
+      client.release(true);
+      throw err;
     }
 
     const tx: ManagedTransaction = {
@@ -705,24 +781,24 @@ export async function beginManagedTransaction(params: {
       backendPid,
       originalPgSearchPath,
       basePgStatementTimeout,
-    }
-    execStore.transactions.set(txId, tx)
-    return { transactionId: txId, createdAt }
+    };
+    execStore.transactions.set(txId, tx);
+    return { transactionId: txId, createdAt };
   }
 
   if (config.engine === "mysql" || config.engine === "mariadb") {
-    const pool = getMysqlPool(config, database)
-    const conn = await pool.getConnection()
-    const timeoutVar = mysqlTimeoutVariable(config.engine)
-    let baseMysqlTimeout: string
+    const pool = getMysqlPool(config, database);
+    const conn = await pool.getConnection();
+    const timeoutVar = mysqlTimeoutVariable(config.engine);
+    let baseMysqlTimeout: string;
     try {
-      const [baseRows] = await conn.query(`SELECT @@SESSION.${timeoutVar} AS v`)
-      const baseRow = (baseRows as Array<{ v: unknown }>)[0]
-      baseMysqlTimeout = parseMysqlTimeoutValue(baseRow?.v)
-      await conn.beginTransaction()
+      const [baseRows] = await conn.query(`SELECT @@SESSION.${timeoutVar} AS v`);
+      const baseRow = (baseRows as Array<{ v: unknown }>)[0];
+      baseMysqlTimeout = parseMysqlTimeoutValue(baseRow?.v);
+      await conn.beginTransaction();
     } catch (err) {
-      conn.destroy()
-      throw err
+      conn.destroy();
+      throw err;
     }
 
     const tx: ManagedTransaction = {
@@ -739,123 +815,131 @@ export async function beginManagedTransaction(params: {
       config,
       mysqlThreadId: conn.threadId ?? undefined,
       baseMysqlTimeout,
-    }
-    execStore.transactions.set(txId, tx)
-    return { transactionId: txId, createdAt }
+    };
+    execStore.transactions.set(txId, tx);
+    return { transactionId: txId, createdAt };
   }
 
-  throw new Error(`Transactions not supported for "${config.engine}"`)
+  throw new Error(`Transactions not supported for "${config.engine}"`);
 }
 
-export async function commitManagedTransaction(txId: string, sessionId: string): Promise<void> {
-  await finalizeManagedTransaction(txId, sessionId, "commit")
+export async function commitManagedTransaction(
+  txId: string,
+  sessionId: string,
+): Promise<void> {
+  await finalizeManagedTransaction(txId, sessionId, "commit");
 }
 
-export async function rollbackManagedTransaction(txId: string, sessionId: string): Promise<void> {
-  await finalizeManagedTransaction(txId, sessionId, "rollback")
+export async function rollbackManagedTransaction(
+  txId: string,
+  sessionId: string,
+): Promise<void> {
+  await finalizeManagedTransaction(txId, sessionId, "rollback");
 }
 
 async function finalizeManagedTransaction(
   txId: string,
   sessionId: string,
-  action: "commit" | "rollback"
+  action: "commit" | "rollback",
 ): Promise<void> {
-  const tx = execStore.transactions.get(txId)
-  if (!tx) throw new Error("No active transaction found.")
-  if (tx.sessionId !== sessionId) throw new Error("Unauthorized transaction access.")
+  const tx = execStore.transactions.get(txId);
+  if (!tx) throw new Error("No active transaction found.");
+  if (tx.sessionId !== sessionId) throw new Error("Unauthorized transaction access.");
 
-  clearTimeout(tx.cleanupTimer)
-  let failure: unknown
-  let destroy = false
+  clearTimeout(tx.cleanupTimer);
+  let failure: unknown;
+  let destroy = false;
 
   try {
     if (tx.pgClient) {
       try {
-        const res = await tx.pgClient.query(action === "commit" ? "COMMIT;" : "ROLLBACK;")
+        const res = await tx.pgClient.query(
+          action === "commit" ? "COMMIT;" : "ROLLBACK;",
+        );
         if (action === "commit" && res.command === "ROLLBACK") {
           // PostgreSQL silently turns COMMIT into ROLLBACK for an aborted
           // transaction. Never report that as a successful commit.
-          tx.status = "rolled_back"
+          tx.status = "rolled_back";
           failure = new Error(
-            "Transaction was aborted by an earlier statement and was rolled back instead of committed."
-          )
+            "Transaction was aborted by an earlier statement and was rolled back instead of committed.",
+          );
         } else {
-          tx.status = action === "commit" ? "committed" : "rolled_back"
+          tx.status = action === "commit" ? "committed" : "rolled_back";
         }
       } catch (err) {
-        failure = err
-        destroy = true
+        failure = err;
+        destroy = true;
         if (action === "commit") {
           await tx.pgClient.query("ROLLBACK;").catch(() => {
-            destroy = true
-          })
+            destroy = true;
+          });
         }
       }
       if (!destroy && tx.originalPgSearchPath !== undefined) {
         const restored = await restorePgSession(
           tx.pgClient,
           tx.basePgStatementTimeout ?? "0",
-          tx.originalPgSearchPath
-        )
-        if (!restored) destroy = true
+          tx.originalPgSearchPath,
+        );
+        if (!restored) destroy = true;
       }
     } else if (tx.mysqlConn) {
       try {
-        if (action === "commit") await tx.mysqlConn.commit()
-        else await tx.mysqlConn.rollback()
-        tx.status = action === "commit" ? "committed" : "rolled_back"
+        if (action === "commit") await tx.mysqlConn.commit();
+        else await tx.mysqlConn.rollback();
+        tx.status = action === "commit" ? "committed" : "rolled_back";
       } catch (err) {
-        failure = err
-        destroy = true
+        failure = err;
+        destroy = true;
         if (action === "commit") {
           await tx.mysqlConn.rollback().catch(() => {
-            destroy = true
-          })
+            destroy = true;
+          });
         }
       }
       if (!destroy && tx.baseMysqlTimeout !== undefined) {
-        const timeoutVar = mysqlTimeoutVariable(tx.engine)
+        const timeoutVar = mysqlTimeoutVariable(tx.engine);
         try {
           await tx.mysqlConn.query(
-            `SET SESSION ${timeoutVar} = ${normalizeMysqlTimeoutForRestore(tx.baseMysqlTimeout)}`
-          )
+            `SET SESSION ${timeoutVar} = ${normalizeMysqlTimeoutForRestore(tx.baseMysqlTimeout)}`,
+          );
         } catch {
-          destroy = true
+          destroy = true;
         }
       }
     }
   } finally {
-    execStore.transactions.delete(txId)
+    execStore.transactions.delete(txId);
     try {
-      if (tx.pgClient) tx.pgClient.release(destroy ? true : undefined)
+      if (tx.pgClient) tx.pgClient.release(destroy ? true : undefined);
       else if (tx.mysqlConn) {
-        if (destroy) tx.mysqlConn.destroy()
-        else tx.mysqlConn.release()
+        if (destroy) tx.mysqlConn.destroy();
+        else tx.mysqlConn.release();
       }
     } catch {
       // Ignore release failures after the transaction outcome is known.
     }
   }
 
-  if (failure) throw failure
+  if (failure) throw failure;
 }
 
 export async function rollbackTransactionsForConnection(
   connectionId: string,
-  sessionId: string
+  sessionId: string,
 ): Promise<number> {
-  let cleaned = 0
+  let cleaned = 0;
   const entries = Array.from(execStore.transactions.values()).filter(
-    (tx) => tx.connectionId === connectionId && tx.sessionId === sessionId
-  )
+    (tx) => tx.connectionId === connectionId && tx.sessionId === sessionId,
+  );
   for (const tx of entries) {
     try {
-      await rollbackManagedTransaction(tx.id, sessionId)
-      cleaned++
+      await rollbackManagedTransaction(tx.id, sessionId);
+      cleaned++;
     } catch {
-      destroyManagedTransaction(tx.id)
-      cleaned++
+      destroyManagedTransaction(tx.id);
+      cleaned++;
     }
   }
-  return cleaned
+  return cleaned;
 }

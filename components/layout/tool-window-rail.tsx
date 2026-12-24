@@ -1,6 +1,5 @@
-"use client"
+"use client";
 
-import * as React from "react"
 import {
   Database,
   FileCode,
@@ -10,17 +9,23 @@ import {
   Server,
   Terminal,
   Wrench,
-} from "lucide-react"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { cn } from "@/lib/utils"
-import { useWorkspaceStore, type RightToolWindow } from "@/stores/workspace-store"
+} from "lucide-react";
+import type * as React from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { type RightToolWindow, useWorkspaceStore } from "@/stores/workspace-store";
 
 export function LeftToolRail() {
-  const { showExplorer, toggleExplorer, showResultsPanel, toggleResultsPanel, setActiveBottomTab } =
-    useWorkspaceStore()
+  const {
+    showExplorer,
+    toggleExplorer,
+    showResultsPanel,
+    toggleResultsPanel,
+    setActiveBottomTab,
+  } = useWorkspaceStore();
 
   return (
-    <aside className="flex w-8 shrink-0 flex-col items-center justify-between border-r border-ide-border bg-ide-panel py-1.5">
+    <aside className="border-ide-border bg-ide-panel flex w-8 shrink-0 flex-col items-center justify-between border-r py-1.5">
       <div className="flex flex-col items-center gap-1">
         <Tooltip>
           <TooltipTrigger
@@ -29,8 +34,8 @@ export function LeftToolRail() {
                 type="button"
                 onClick={toggleExplorer}
                 className={cn(
-                  "flex size-6 items-center justify-center rounded-[3px] text-muted-foreground transition-colors hover:bg-ide-hover hover:text-foreground",
-                  showExplorer && "bg-ide-selection text-foreground"
+                  "text-muted-foreground hover:bg-ide-hover hover:text-foreground flex size-6 items-center justify-center rounded-[3px] transition-colors",
+                  showExplorer && "bg-ide-selection text-foreground",
                 )}
               />
             }
@@ -46,7 +51,7 @@ export function LeftToolRail() {
               <button
                 type="button"
                 onClick={() => setActiveBottomTab("services")}
-                className="flex size-6 items-center justify-center rounded-[3px] text-muted-foreground transition-colors hover:bg-ide-hover hover:text-foreground"
+                className="text-muted-foreground hover:bg-ide-hover hover:text-foreground flex size-6 items-center justify-center rounded-[3px] transition-colors"
               />
             }
           >
@@ -64,8 +69,8 @@ export function LeftToolRail() {
                 type="button"
                 onClick={toggleResultsPanel}
                 className={cn(
-                  "flex size-6 items-center justify-center rounded-[3px] text-muted-foreground transition-colors hover:bg-ide-hover hover:text-foreground",
-                  showResultsPanel && "bg-ide-selection text-foreground"
+                  "text-muted-foreground hover:bg-ide-hover hover:text-foreground flex size-6 items-center justify-center rounded-[3px] transition-colors",
+                  showResultsPanel && "bg-ide-selection text-foreground",
                 )}
               />
             }
@@ -76,22 +81,26 @@ export function LeftToolRail() {
         </Tooltip>
       </div>
     </aside>
-  )
+  );
 }
 
 export function RightToolRail() {
-  const { rightToolWindow, toggleRightToolWindow } = useWorkspaceStore()
+  const { rightToolWindow, toggleRightToolWindow } = useWorkspaceStore();
 
-  const items: { id: Exclude<RightToolWindow, null>; label: string; icon: React.ReactNode }[] = [
+  const items: {
+    id: Exclude<RightToolWindow, null>;
+    label: string;
+    icon: React.ReactNode;
+  }[] = [
     { id: "structure", label: "Structure", icon: <Wrench className="size-3.5" /> },
     { id: "history", label: "Query History", icon: <History className="size-3.5" /> },
     { id: "files", label: "Files", icon: <FileCode className="size-3.5" /> },
     { id: "todo", label: "TODO", icon: <ListTodo className="size-3.5" /> },
     { id: "terminal", label: "Terminal", icon: <Terminal className="size-3.5" /> },
-  ]
+  ];
 
   return (
-    <aside className="flex w-8 shrink-0 flex-col items-center gap-1 border-l border-ide-border bg-ide-panel py-1.5">
+    <aside className="border-ide-border bg-ide-panel flex w-8 shrink-0 flex-col items-center gap-1 border-l py-1.5">
       {items.map((item) => (
         <Tooltip key={item.id}>
           <TooltipTrigger
@@ -100,8 +109,8 @@ export function RightToolRail() {
                 type="button"
                 onClick={() => toggleRightToolWindow(item.id)}
                 className={cn(
-                  "flex size-6 items-center justify-center rounded-[3px] text-muted-foreground transition-colors hover:bg-ide-hover hover:text-foreground",
-                  rightToolWindow === item.id && "bg-ide-selection text-foreground"
+                  "text-muted-foreground hover:bg-ide-hover hover:text-foreground flex size-6 items-center justify-center rounded-[3px] transition-colors",
+                  rightToolWindow === item.id && "bg-ide-selection text-foreground",
                 )}
               />
             }
@@ -112,5 +121,5 @@ export function RightToolRail() {
         </Tooltip>
       ))}
     </aside>
-  )
+  );
 }

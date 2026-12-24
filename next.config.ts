@@ -1,10 +1,10 @@
-import type { NextConfig } from "next"
+import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-    agentRules: false,
-    experimental: {
-        agentUpgrade: false,
-    },
-}
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
+};
 
-export default nextConfig
+export default nextConfig;

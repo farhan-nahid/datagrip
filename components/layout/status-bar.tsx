@@ -1,26 +1,28 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { CheckCircle2, ChevronRight, Loader2 } from "lucide-react"
-import { APP_THEMES } from "@/constants/themes"
-import { useConnectionStore } from "@/stores/connection-store"
-import { useEditorStore } from "@/stores/editor-store"
-import { usePreferencesStore } from "@/stores/preferences-store"
+import { CheckCircle2, ChevronRight, Loader2 } from "lucide-react";
+import { APP_THEMES } from "@/constants/themes";
+import { useConnectionStore } from "@/stores/connection-store";
+import { useEditorStore } from "@/stores/editor-store";
+import { usePreferencesStore } from "@/stores/preferences-store";
 
 export function StatusBar() {
-  const theme = usePreferencesStore((s) => s.theme)
-  const { connections, activeConnectionId, activeDatabase, activeSchema } = useConnectionStore()
-  const { tabs, activeTabId, isExecuting, activeResult } = useEditorStore()
+  const theme = usePreferencesStore((s) => s.theme);
+  const { connections, activeConnectionId, activeDatabase, activeSchema } =
+    useConnectionStore();
+  const { tabs, activeTabId, isExecuting, activeResult } = useEditorStore();
 
-  const activeConnection = connections.find((c) => c.id === activeConnectionId)
-  const activeTab = tabs.find((t) => t.id === activeTabId)
+  const activeConnection = connections.find((c) => c.id === activeConnectionId);
+  const activeTab = tabs.find((t) => t.id === activeTabId);
 
   return (
-    <footer className="flex h-6 w-full shrink-0 items-center justify-between border-t border-ide-border bg-ide-panel px-2.5 text-[11px] text-muted-foreground">
+    <footer className="border-ide-border bg-ide-panel text-muted-foreground flex h-6 w-full shrink-0 items-center justify-between border-t px-2.5 text-[11px]">
       {/* Left: Breadcrumbs + Execution Status */}
       <div className="flex items-center gap-2 truncate">
         <div className="flex items-center gap-1 font-mono text-[11px]">
-          <span className="text-foreground/80">{activeConnection?.name ?? "No Connection"}</span>
+          <span className="text-foreground/80">
+            {activeConnection?.name ?? "No Connection"}
+          </span>
           <ChevronRight className="size-3 opacity-50" />
           <span>{activeDatabase}</span>
           <ChevronRight className="size-3 opacity-50" />
@@ -33,15 +35,15 @@ export function StatusBar() {
           )}
         </div>
 
-        <span className="mx-1 hidden h-3 w-px bg-ide-border sm:inline-block" />
+        <span className="bg-ide-border mx-1 hidden h-3 w-px sm:inline-block" />
 
         {isExecuting ? (
-          <span className="hidden items-center gap-1 text-ide-accent sm:inline-flex">
+          <span className="text-ide-accent hidden items-center gap-1 sm:inline-flex">
             <Loader2 className="size-3 animate-spin" />
             Executing query...
           </span>
         ) : activeResult ? (
-          <span className="hidden items-center gap-1 text-ide-green sm:inline-flex">
+          <span className="text-ide-green hidden items-center gap-1 sm:inline-flex">
             <CheckCircle2 className="size-3" />
             {activeResult.rowCount} rows in {activeResult.executionTimeMs} ms
           </span>
@@ -61,5 +63,5 @@ export function StatusBar() {
         <span className="hidden md:inline">{APP_THEMES[theme]?.label ?? theme}</span>
       </div>
     </footer>
-  )
+  );
 }

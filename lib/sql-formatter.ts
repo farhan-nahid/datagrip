@@ -1,10 +1,10 @@
-import { format, type SqlLanguage } from "sql-formatter"
-import type { DatabaseEngine } from "@/types/database"
+import { format, type SqlLanguage } from "sql-formatter";
+import type { DatabaseEngine } from "@/types/database";
 
 export interface FormatSqlOptions {
-  engine?: DatabaseEngine
-  tabWidth?: number
-  keywordCase?: "upper" | "lower" | "preserve"
+  engine?: DatabaseEngine;
+  tabWidth?: number;
+  keywordCase?: "upper" | "lower" | "preserve";
 }
 
 const ENGINE_TO_DIALECT: Record<DatabaseEngine, SqlLanguage> = {
@@ -14,18 +14,18 @@ const ENGINE_TO_DIALECT: Record<DatabaseEngine, SqlLanguage> = {
   sqlite: "sqlite",
   mssql: "transactsql",
   mongodb: "sql",
-}
+};
 
 export function formatSql(sql: string, options: FormatSqlOptions = {}): string {
-  const { engine = "postgresql", tabWidth = 4, keywordCase = "upper" } = options
+  const { engine = "postgresql", tabWidth = 4, keywordCase = "upper" } = options;
   try {
     return format(sql, {
       language: ENGINE_TO_DIALECT[engine] ?? "postgresql",
       tabWidth,
       keywordCase,
       linesBetweenQueries: 2,
-    })
+    });
   } catch {
-    return sql
+    return sql;
   }
 }

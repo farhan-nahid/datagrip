@@ -1,9 +1,9 @@
-import type { EditorTab } from "@/types/database"
+import type { EditorTab } from "@/types/database";
 
 export const DEFAULT_CONSOLE_SQL = `-- DataGrip SQL Console
 -- Connect a PostgreSQL or MySQL data source to execute queries.
 -- Shortcuts: Ctrl+Enter (Run) | Ctrl+Alt+L (Format) | Ctrl+Shift+P (Commands)
-`
+`;
 
 export const INITIAL_TABS: EditorTab[] = [
   {
@@ -18,4 +18,4 @@ export const INITIAL_TABS: EditorTab[] = [
     cursorLine: 1,
     cursorColumn: 1,
   },
-]
+];

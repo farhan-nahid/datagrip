@@ -1,6 +1,5 @@
-"use client"
+"use client";
 
-import * as React from "react"
 import {
   Activity,
   ArrowRightLeft,
@@ -38,8 +37,9 @@ import {
   Upload,
   UserPlus,
   Wrench,
-} from "lucide-react"
-import { toast } from "sonner"
+} from "lucide-react";
+import type * as React from "react";
+import { toast } from "sonner";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -50,31 +50,25 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
-} from "@/components/ui/context-menu"
-import { useConnectionStore } from "@/stores/connection-store"
-import { useEditorStore } from "@/stores/editor-store"
-import { useExplorerStore } from "@/stores/explorer-store"
-import { useWorkspaceStore } from "@/stores/workspace-store"
-import type { DatabaseConnection, IntrospectionLevel } from "@/types/database"
+} from "@/components/ui/context-menu";
+import { useConnectionStore } from "@/stores/connection-store";
+import { useEditorStore } from "@/stores/editor-store";
+import { useExplorerStore } from "@/stores/explorer-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
+import type { DatabaseConnection, IntrospectionLevel } from "@/types/database";
 
 export type ContextNodeType =
-  | "datasource"
-  | "database"
-  | "schema"
-  | "table"
-  | "view"
-  | "function"
-  | "column"
+  "datasource" | "database" | "schema" | "table" | "view" | "function" | "column";
 
 export interface ContextMenuTarget {
-  nodeType: ContextNodeType
-  connection: DatabaseConnection
-  database?: string
-  schema?: string
-  table?: string
-  column?: string
-  objectName: string
-  ddl?: string
+  nodeType: ContextNodeType;
+  connection: DatabaseConnection;
+  database?: string;
+  schema?: string;
+  table?: string;
+  column?: string;
+  objectName: string;
+  ddl?: string;
 }
 
 const COLOR_OPTIONS = [
@@ -85,14 +79,14 @@ const COLOR_OPTIONS = [
   { label: "Green", value: "#57965C" },
   { label: "Blue", value: "#3574F0" },
   { label: "Purple", value: "#C792EA" },
-]
+];
 
 export function DatabaseContextMenu({
   target,
   children,
 }: {
-  target: ContextMenuTarget
-  children: React.ReactNode
+  target: ContextMenuTarget;
+  children: React.ReactNode;
 }) {
   const {
     connections,
@@ -112,10 +106,10 @@ export function DatabaseContextMenu({
     dropTable,
     truncateTable,
     dropColumn,
-  } = useConnectionStore()
+  } = useConnectionStore();
 
-  const { openNewConsole, openTableTab, runQuery } = useEditorStore()
-  const { markSynced } = useExplorerStore()
+  const { openNewConsole, openTableTab, runQuery } = useEditorStore();
+  const { markSynced } = useExplorerStore();
   const {
     openConnectionDialog,
     openDdlDialog,
@@ -129,10 +123,10 @@ export function DatabaseContextMenu({
     openImportDataDialog,
     openSchemaToolsDialog,
     setActiveBottomTab,
-  } = useWorkspaceStore()
+  } = useWorkspaceStore();
 
-  const { nodeType, connection, database, schema, table, column, objectName } = target
-  const isPg = connection.engine === "postgresql"
+  const { nodeType, connection, database, schema, table, column, objectName } = target;
+  const isPg = connection.engine === "postgresql";
 
   const qualifiedName =
     nodeType === "column" && schema && table && column
@@ -141,25 +135,25 @@ export function DatabaseContextMenu({
         ? `${schema}.${objectName}`
         : nodeType === "schema" && database
           ? `${database}.${objectName}`
-          : objectName
+          : objectName;
 
   const handleRefresh = async () => {
     try {
       if (nodeType === "datasource") {
-        await refreshDatabases(connection.id)
+        await refreshDatabases(connection.id);
       } else if (nodeType === "database" && database) {
-        await loadSchemas(connection.id, database)
+        await loadSchemas(connection.id, database);
       } else if (nodeType === "schema" && database && schema) {
-        await loadSchemaObjects(connection.id, database, schema)
+        await loadSchemaObjects(connection.id, database, schema);
       } else if (nodeType === "table" && database && schema && table) {
-        await loadTableColumns(connection.id, database, schema, table)
+        await loadTableColumns(connection.id, database, schema, table);
       }
-      markSynced()
-      toast.success(`Refreshed ${objectName}`)
+      markSynced();
+      toast.success(`Refreshed ${objectName}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Refresh failed")
+      toast.error(err instanceof Error ? err.message : "Refresh failed");
     }
-  }
+  };
 
   const handleGenerateDdl = async (copyOnly = false) => {
     if (connection.isLive) {
@@ -178,39 +172,39 @@ export function DatabaseContextMenu({
               name: objectName,
             },
           }),
-        })
-        const data = (await res.json()) as { ok: boolean; ddl?: string; error?: string }
+        });
+        const data = (await res.json()) as { ok: boolean; ddl?: string; error?: string };
         if (res.ok && data.ok && data.ddl) {
           if (copyOnly) {
-            await navigator.clipboard.writeText(data.ddl)
-            toast.success("DDL copied to clipboard")
+            await navigator.clipboard.writeText(data.ddl);
+            toast.success("DDL copied to clipboard");
           } else {
-            openDdlDialog(`${qualifiedName} — DDL`, data.ddl)
+            openDdlDialog(`${qualifiedName} — DDL`, data.ddl);
           }
-          return
+          return;
         }
       } catch {
         // Fallback to local DDL
       }
     }
-    const fallbackDdl = target.ddl ?? `-- DDL for ${nodeType} ${qualifiedName}`
+    const fallbackDdl = target.ddl ?? `-- DDL for ${nodeType} ${qualifiedName}`;
     if (copyOnly) {
-      await navigator.clipboard.writeText(fallbackDdl)
-      toast.success("DDL copied to clipboard")
+      await navigator.clipboard.writeText(fallbackDdl);
+      toast.success("DDL copied to clipboard");
     } else {
-      openDdlDialog(`${qualifiedName} — DDL`, fallbackDdl)
+      openDdlDialog(`${qualifiedName} — DDL`, fallbackDdl);
     }
-  }
+  };
 
   const handleCopyText = (text: string, label: string) => {
-    navigator.clipboard.writeText(text)
-    toast.success(`Copied ${label}`)
-  }
+    navigator.clipboard.writeText(text);
+    toast.success(`Copied ${label}`);
+  };
 
   const handleProperties = () => {
     if (nodeType === "datasource") {
-      openConnectionDialog(connection.id)
-      return
+      openConnectionDialog(connection.id);
+      return;
     }
     openPropertiesDialog(connection.id, {
       type: nodeType,
@@ -218,34 +212,37 @@ export function DatabaseContextMenu({
       schema,
       table,
       name: objectName,
-    })
-  }
+    });
+  };
 
   const handleRename = () => {
     openRenameObjectDialog({
-      kind: nodeType === "datasource" ? "datasource" : (nodeType as "database" | "schema" | "table" | "column"),
+      kind:
+        nodeType === "datasource"
+          ? "datasource"
+          : (nodeType as "database" | "schema" | "table" | "column"),
       connectionId: connection.id,
       database,
       schema,
       table,
       oldName: objectName,
-    })
-  }
+    });
+  };
 
   return (
     <ContextMenu>
       <ContextMenuTrigger>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-60 rounded-[3px] border-ide-border bg-ide-panel p-1 text-xs shadow-xl">
+      <ContextMenuContent className="border-ide-border bg-ide-panel w-60 rounded-[3px] p-1 text-xs shadow-xl">
         {/* 1. Properties */}
         <ContextMenuItem onClick={handleProperties}>
-          <Settings2 className="mr-2 size-3.5 text-muted-foreground" />
+          <Settings2 className="text-muted-foreground mr-2 size-3.5" />
           Properties
           <ContextMenuShortcut>Ctrl+Alt+Shift+S</ContextMenuShortcut>
         </ContextMenuItem>
 
         {(nodeType === "datasource" || nodeType === "database") && (
           <ContextMenuItem onClick={() => openManageDatabasesDialog(connection.id)}>
-            <SlidersHorizontal className="mr-2 size-3.5 text-ide-accent" />
+            <SlidersHorizontal className="text-ide-accent mr-2 size-3.5" />
             Manage Databases...
           </ContextMenuItem>
         )}
@@ -253,13 +250,15 @@ export function DatabaseContextMenu({
         {/* Table-specific quick jump */}
         {nodeType === "table" && database && schema && (
           <>
-            <ContextMenuItem onClick={() => openTableTab(connection.id, database, schema, objectName)}>
+            <ContextMenuItem
+              onClick={() => openTableTab(connection.id, database, schema, objectName)}
+            >
               <Table2 className="mr-2 size-3.5 text-[#6897BB]" />
               Edit / Jump to Data
               <ContextMenuShortcut>F4</ContextMenuShortcut>
             </ContextMenuItem>
             <ContextMenuItem onClick={() => handleGenerateDdl(false)}>
-              <Code2 className="mr-2 size-3.5 text-muted-foreground" />
+              <Code2 className="text-muted-foreground mr-2 size-3.5" />
               Jump to DDL
               <ContextMenuShortcut>Ctrl+B</ContextMenuShortcut>
             </ContextMenuItem>
@@ -271,10 +270,10 @@ export function DatabaseContextMenu({
         {/* 2. New > */}
         <ContextMenuSub>
           <ContextMenuSubTrigger>
-            <Plus className="mr-2 size-3.5 text-ide-green" />
+            <Plus className="text-ide-green mr-2 size-3.5" />
             New
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-52 rounded-[3px] border-ide-border bg-ide-panel">
+          <ContextMenuSubContent className="border-ide-border bg-ide-panel w-52 rounded-[3px]">
             {(nodeType === "datasource" || nodeType === "database") && (
               <ContextMenuItem
                 onClick={() => openCreateObjectDialog("database", connection.id)}
@@ -283,17 +282,26 @@ export function DatabaseContextMenu({
                 Database...
               </ContextMenuItem>
             )}
-            {isPg && (nodeType === "datasource" || nodeType === "database" || nodeType === "schema") && (
-              <ContextMenuItem
-                onClick={() =>
-                  openCreateObjectDialog("schema", connection.id, database ?? connection.database)
-                }
-              >
-                <FolderPlus className="mr-2 size-3.5 text-[#C792EA]" />
-                Schema...
-              </ContextMenuItem>
-            )}
-            {(nodeType === "schema" || nodeType === "table" || nodeType === "database") && (
+            {isPg &&
+              (nodeType === "datasource" ||
+                nodeType === "database" ||
+                nodeType === "schema") && (
+                <ContextMenuItem
+                  onClick={() =>
+                    openCreateObjectDialog(
+                      "schema",
+                      connection.id,
+                      database ?? connection.database,
+                    )
+                  }
+                >
+                  <FolderPlus className="mr-2 size-3.5 text-[#C792EA]" />
+                  Schema...
+                </ContextMenuItem>
+              )}
+            {(nodeType === "schema" ||
+              nodeType === "table" ||
+              nodeType === "database") && (
               <ContextMenuItem
                 onClick={() =>
                   openTableDesigner({
@@ -315,7 +323,7 @@ export function DatabaseContextMenu({
                       connection.id,
                       database ?? connection.database,
                       schema,
-                      `ALTER TABLE "${schema}"."${objectName}" ADD COLUMN new_column varchar(128);\n`
+                      `ALTER TABLE "${schema}"."${objectName}" ADD COLUMN new_column varchar(128);\n`,
                     )
                   }
                 >
@@ -328,7 +336,7 @@ export function DatabaseContextMenu({
                       connection.id,
                       database ?? connection.database,
                       schema,
-                      `CREATE INDEX idx_${objectName}_col ON "${schema}"."${objectName}" (id);\n`
+                      `CREATE INDEX idx_${objectName}_col ON "${schema}"."${objectName}" (id);\n`,
                     )
                   }
                 >
@@ -343,7 +351,7 @@ export function DatabaseContextMenu({
                   connection.id,
                   database ?? connection.database,
                   schema ?? "public",
-                  `-- New View in ${schema ?? "public"}\nCREATE VIEW ${schema ?? "public"}.v_new_view AS\nSELECT 1 AS id;\n`
+                  `-- New View in ${schema ?? "public"}\nCREATE VIEW ${schema ?? "public"}.v_new_view AS\nSELECT 1 AS id;\n`,
                 )
               }
             >
@@ -357,7 +365,7 @@ export function DatabaseContextMenu({
                     connection.id,
                     database ?? connection.database,
                     schema ?? "public",
-                    `CREATE MATERIALIZED VIEW ${schema ?? "public"}.mv_summary AS\nSELECT 1 AS id;\n`
+                    `CREATE MATERIALIZED VIEW ${schema ?? "public"}.mv_summary AS\nSELECT 1 AS id;\n`,
                   )
                 }
               >
@@ -371,7 +379,7 @@ export function DatabaseContextMenu({
                   connection.id,
                   database ?? connection.database,
                   schema ?? "public",
-                  `CREATE OR REPLACE FUNCTION ${schema ?? "public"}.fn_new() RETURNS void LANGUAGE plpgsql AS $$\nBEGIN\nEND;\n$$;\n`
+                  `CREATE OR REPLACE FUNCTION ${schema ?? "public"}.fn_new() RETURNS void LANGUAGE plpgsql AS $$\nBEGIN\nEND;\n$$;\n`,
                 )
               }
             >
@@ -384,7 +392,7 @@ export function DatabaseContextMenu({
                   connection.id,
                   database ?? connection.database,
                   schema ?? "public",
-                  `CREATE OR REPLACE PROCEDURE ${schema ?? "public"}.sp_new() LANGUAGE plpgsql AS $$\nBEGIN\nEND;\n$$;\n`
+                  `CREATE OR REPLACE PROCEDURE ${schema ?? "public"}.sp_new() LANGUAGE plpgsql AS $$\nBEGIN\nEND;\n$$;\n`,
                 )
               }
             >
@@ -398,7 +406,7 @@ export function DatabaseContextMenu({
                     connection.id,
                     database ?? connection.database,
                     schema ?? "public",
-                    `CREATE SEQUENCE ${schema ?? "public"}.seq_new START 1;\n`
+                    `CREATE SEQUENCE ${schema ?? "public"}.seq_new START 1;\n`,
                   )
                 }
               >
@@ -413,7 +421,7 @@ export function DatabaseContextMenu({
                     connection.id,
                     connection.database,
                     "public",
-                    `CREATE USER app_reader WITH PASSWORD 'change_me';\n`
+                    `CREATE USER app_reader WITH PASSWORD 'change_me';\n`,
                   )
                 }
               >
@@ -427,11 +435,11 @@ export function DatabaseContextMenu({
                 openNewConsole(
                   connection.id,
                   database ?? connection.database,
-                  schema ?? "public"
+                  schema ?? "public",
                 )
               }
             >
-              <FilePlus2 className="mr-2 size-3.5 text-ide-green" />
+              <FilePlus2 className="text-ide-green mr-2 size-3.5" />
               Query Console
             </ContextMenuItem>
           </ContextMenuSubContent>
@@ -440,15 +448,17 @@ export function DatabaseContextMenu({
         {/* 3. Copy/Paste > */}
         <ContextMenuSub>
           <ContextMenuSubTrigger>
-            <Copy className="mr-2 size-3.5 text-muted-foreground" />
+            <Copy className="text-muted-foreground mr-2 size-3.5" />
             Copy/Paste
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-48 rounded-[3px] border-ide-border bg-ide-panel">
+          <ContextMenuSubContent className="border-ide-border bg-ide-panel w-48 rounded-[3px]">
             <ContextMenuItem onClick={() => handleCopyText(objectName, "name")}>
               <Copy className="mr-2 size-3.5" />
               Copy Name
             </ContextMenuItem>
-            <ContextMenuItem onClick={() => handleCopyText(qualifiedName, "qualified name")}>
+            <ContextMenuItem
+              onClick={() => handleCopyText(qualifiedName, "qualified name")}
+            >
               <Clipboard className="mr-2 size-3.5" />
               Copy Qualified Name
             </ContextMenuItem>
@@ -463,7 +473,7 @@ export function DatabaseContextMenu({
 
         {/* 4. Refresh */}
         <ContextMenuItem onClick={handleRefresh}>
-          <RefreshCw className="mr-2 size-3.5 text-muted-foreground" />
+          <RefreshCw className="text-muted-foreground mr-2 size-3.5" />
           Refresh
           <ContextMenuShortcut>Ctrl+F5</ContextMenuShortcut>
         </ContextMenuItem>
@@ -473,14 +483,14 @@ export function DatabaseContextMenu({
           <ContextMenuItem
             onClick={() => {
               if (connection.status === "connected") {
-                void deactivateConnection(connection.id)
-                toast.info(`Deactivated "${connection.name}"`)
+                void deactivateConnection(connection.id);
+                toast.info(`Deactivated "${connection.name}"`);
               } else {
-                void toggleConnectionStatus(connection.id)
+                void toggleConnectionStatus(connection.id);
               }
             }}
           >
-            <PowerOff className="mr-2 size-3.5 text-muted-foreground" />
+            <PowerOff className="text-muted-foreground mr-2 size-3.5" />
             {connection.status === "connected" ? "Deactivate" : "Connect"}
             <ContextMenuShortcut>Ctrl+F2</ContextMenuShortcut>
           </ContextMenuItem>
@@ -493,7 +503,7 @@ export function DatabaseContextMenu({
           nodeType === "table" ||
           nodeType === "column") && (
           <ContextMenuItem onClick={handleRename}>
-            <Pencil className="mr-2 size-3.5 text-muted-foreground" />
+            <Pencil className="text-muted-foreground mr-2 size-3.5" />
             Rename...
             <ContextMenuShortcut>Shift+F6</ContextMenuShortcut>
           </ContextMenuItem>
@@ -503,10 +513,10 @@ export function DatabaseContextMenu({
         {nodeType === "datasource" && connections.length > 1 && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <ArrowRightLeft className="mr-2 size-3.5 text-muted-foreground" />
+              <ArrowRightLeft className="text-muted-foreground mr-2 size-3.5" />
               Move
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-44 rounded-[3px] border-ide-border bg-ide-panel">
+            <ContextMenuSubContent className="border-ide-border bg-ide-panel w-44 rounded-[3px]">
               <ContextMenuItem onClick={() => toast.info("Moved to folder: Production")}>
                 Folder: Production
               </ContextMenuItem>
@@ -521,16 +531,16 @@ export function DatabaseContextMenu({
         {(nodeType === "datasource" || nodeType === "database") && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <Palette className="mr-2 size-3.5 text-muted-foreground" />
+              <Palette className="text-muted-foreground mr-2 size-3.5" />
               Set Color
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-40 rounded-[3px] border-ide-border bg-ide-panel">
+            <ContextMenuSubContent className="border-ide-border bg-ide-panel w-40 rounded-[3px]">
               {COLOR_OPTIONS.map((c) => (
                 <ContextMenuItem
                   key={c.label}
                   onClick={() => {
-                    setConnectionColor(connection.id, c.value)
-                    toast.success(`Color set to ${c.label}`)
+                    setConnectionColor(connection.id, c.value);
+                    toast.success(`Color set to ${c.label}`);
                   }}
                 >
                   <span
@@ -549,7 +559,7 @@ export function DatabaseContextMenu({
 
         {/* 9 & 10. Quick Doc & Compare */}
         <ContextMenuItem onClick={handleProperties}>
-          <BookOpen className="mr-2 size-3.5 text-muted-foreground" />
+          <BookOpen className="text-muted-foreground mr-2 size-3.5" />
           Quick Documentation
           <ContextMenuShortcut>Ctrl+Q</ContextMenuShortcut>
         </ContextMenuItem>
@@ -565,7 +575,7 @@ export function DatabaseContextMenu({
               })
             }
           >
-            <GitCompare className="mr-2 size-3.5 text-muted-foreground" />
+            <GitCompare className="text-muted-foreground mr-2 size-3.5" />
             Compare Schema Structure
             <ContextMenuShortcut>Ctrl+D</ContextMenuShortcut>
           </ContextMenuItem>
@@ -575,19 +585,30 @@ export function DatabaseContextMenu({
         {(nodeType === "database" || nodeType === "schema" || nodeType === "table") && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <Navigation className="mr-2 size-3.5 text-muted-foreground" />
+              <Navigation className="text-muted-foreground mr-2 size-3.5" />
               Navigation
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-44 rounded-[3px] border-ide-border bg-ide-panel">
-              <ContextMenuItem onClick={() => openNewConsole(connection.id, database, schema)}>
+            <ContextMenuSubContent className="border-ide-border bg-ide-panel w-44 rounded-[3px]">
+              <ContextMenuItem
+                onClick={() => openNewConsole(connection.id, database, schema)}
+              >
                 Go to Database
               </ContextMenuItem>
-              <ContextMenuItem onClick={() => openNewConsole(connection.id, database, schema)}>
+              <ContextMenuItem
+                onClick={() => openNewConsole(connection.id, database, schema)}
+              >
                 Go to Schema
               </ContextMenuItem>
               {table && (
                 <ContextMenuItem
-                  onClick={() => openTableTab(connection.id, database ?? connection.database, schema ?? "public", table)}
+                  onClick={() =>
+                    openTableTab(
+                      connection.id,
+                      database ?? connection.database,
+                      schema ?? "public",
+                      table,
+                    )
+                  }
                 >
                   Go to Table Data
                 </ContextMenuItem>
@@ -600,16 +621,16 @@ export function DatabaseContextMenu({
         {nodeType === "datasource" && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <Layers className="mr-2 size-3.5 text-muted-foreground" />
+              <Layers className="text-muted-foreground mr-2 size-3.5" />
               Introspection Level
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-44 rounded-[3px] border-ide-border bg-ide-panel">
+            <ContextMenuSubContent className="border-ide-border bg-ide-panel w-44 rounded-[3px]">
               {([1, 2, 3, 4, "custom"] as IntrospectionLevel[]).map((lvl) => (
                 <ContextMenuItem
                   key={String(lvl)}
                   onClick={() => {
-                    setIntrospectionLevel(connection.id, lvl)
-                    toast.success(`Introspection Level set to ${lvl}`)
+                    setIntrospectionLevel(connection.id, lvl);
+                    toast.success(`Introspection Level set to ${lvl}`);
                   }}
                 >
                   {typeof lvl === "number" ? `Level ${lvl}` : "Custom..."}
@@ -640,16 +661,16 @@ export function DatabaseContextMenu({
         {/* 13. SQL Scripts > */}
         <ContextMenuSub>
           <ContextMenuSubTrigger>
-            <FileCode2 className="mr-2 size-3.5 text-muted-foreground" />
+            <FileCode2 className="text-muted-foreground mr-2 size-3.5" />
             SQL Scripts
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-48 rounded-[3px] border-ide-border bg-ide-panel">
+          <ContextMenuSubContent className="border-ide-border bg-ide-panel w-48 rounded-[3px]">
             <ContextMenuItem
               onClick={() =>
                 openNewConsole(
                   connection.id,
                   database ?? connection.database,
-                  schema ?? "public"
+                  schema ?? "public",
                 )
               }
             >
@@ -661,12 +682,17 @@ export function DatabaseContextMenu({
             {nodeType === "table" && schema && (
               <ContextMenuItem
                 onClick={() => {
-                  const sql = `SELECT * FROM ${schema}.${objectName} LIMIT 50;`
-                  openNewConsole(connection.id, database ?? connection.database, schema, sql)
-                  void runQuery(sql)
+                  const sql = `SELECT * FROM ${schema}.${objectName} LIMIT 50;`;
+                  openNewConsole(
+                    connection.id,
+                    database ?? connection.database,
+                    schema,
+                    sql,
+                  );
+                  void runQuery(sql);
                 }}
               >
-                <Play className="mr-2 size-3.5 text-ide-green" />
+                <Play className="text-ide-green mr-2 size-3.5" />
                 Run SELECT *
               </ContextMenuItem>
             )}
@@ -676,10 +702,10 @@ export function DatabaseContextMenu({
         {/* 14. Object Actions > */}
         <ContextMenuSub>
           <ContextMenuSubTrigger>
-            <Wrench className="mr-2 size-3.5 text-muted-foreground" />
+            <Wrench className="text-muted-foreground mr-2 size-3.5" />
             Object Actions
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-48 rounded-[3px] border-ide-border bg-ide-panel">
+          <ContextMenuSubContent className="border-ide-border bg-ide-panel w-48 rounded-[3px]">
             <ContextMenuItem onClick={() => handleGenerateDdl(false)}>
               Generate DDL
             </ContextMenuItem>
@@ -692,7 +718,9 @@ export function DatabaseContextMenu({
               </ContextMenuItem>
             )}
             {nodeType === "database" && database && (
-              <ContextMenuItem onClick={() => toggleHideDatabase(connection.id, database)}>
+              <ContextMenuItem
+                onClick={() => toggleHideDatabase(connection.id, database)}
+              >
                 Hide Database from Tree
               </ContextMenuItem>
             )}
@@ -708,8 +736,8 @@ export function DatabaseContextMenu({
                       confirmLabel: "Truncate",
                       destructive: true,
                       onConfirm: async () => {
-                        await truncateTable(connection.id, database, schema, objectName)
-                        toast.success(`Truncated ${schema}.${objectName}`)
+                        await truncateTable(connection.id, database, schema, objectName);
+                        toast.success(`Truncated ${schema}.${objectName}`);
                       },
                     })
                   }
@@ -718,9 +746,7 @@ export function DatabaseContextMenu({
                 </ContextMenuItem>
               </>
             )}
-            {(nodeType === "schema" ||
-              nodeType === "table" ||
-              nodeType === "column") && (
+            {(nodeType === "schema" || nodeType === "table" || nodeType === "column") && (
               <ContextMenuItem
                 onClick={() =>
                   openConfirmDialog({
@@ -730,13 +756,19 @@ export function DatabaseContextMenu({
                     destructive: true,
                     onConfirm: async () => {
                       if (nodeType === "schema" && database && schema) {
-                        await dropSchema(connection.id, database, schema)
+                        await dropSchema(connection.id, database, schema);
                       } else if (nodeType === "table" && database && schema) {
-                        await dropTable(connection.id, database, schema, objectName)
-                      } else if (nodeType === "column" && database && schema && table && column) {
-                        await dropColumn(connection.id, database, schema, table, column)
+                        await dropTable(connection.id, database, schema, objectName);
+                      } else if (
+                        nodeType === "column" &&
+                        database &&
+                        schema &&
+                        table &&
+                        column
+                      ) {
+                        await dropColumn(connection.id, database, schema, table, column);
                       }
-                      toast.info(`Dropped ${qualifiedName}`)
+                      toast.info(`Dropped ${qualifiedName}`);
                     },
                   })
                 }
@@ -752,10 +784,10 @@ export function DatabaseContextMenu({
         {/* 15. Tools > */}
         <ContextMenuSub>
           <ContextMenuSubTrigger>
-            <Wrench className="mr-2 size-3.5 text-muted-foreground" />
+            <Wrench className="text-muted-foreground mr-2 size-3.5" />
             Tools
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-48 rounded-[3px] border-ide-border bg-ide-panel">
+          <ContextMenuSubContent className="border-ide-border bg-ide-panel w-48 rounded-[3px]">
             <ContextMenuItem
               onClick={() => openNewConsole(connection.id, database, schema)}
             >
@@ -772,10 +804,10 @@ export function DatabaseContextMenu({
         {nodeType === "table" && database && schema && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <Download className="mr-2 size-3.5 text-muted-foreground" />
+              <Download className="text-muted-foreground mr-2 size-3.5" />
               Import/Export
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-48 rounded-[3px] border-ide-border bg-ide-panel">
+            <ContextMenuSubContent className="border-ide-border bg-ide-panel w-48 rounded-[3px]">
               <ContextMenuItem
                 onClick={() =>
                   openImportDataDialog({
@@ -805,7 +837,9 @@ export function DatabaseContextMenu({
                 Import from JSON...
               </ContextMenuItem>
               <ContextMenuSeparator />
-              <ContextMenuItem onClick={() => openTableTab(connection.id, database, schema, objectName)}>
+              <ContextMenuItem
+                onClick={() => openTableTab(connection.id, database, schema, objectName)}
+              >
                 <Download className="mr-2 size-3.5" />
                 Open Grid to Export CSV/JSON/XLS
               </ContextMenuItem>
@@ -820,10 +854,10 @@ export function DatabaseContextMenu({
         {(nodeType === "database" || nodeType === "schema" || nodeType === "table") && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <Share2 className="mr-2 size-3.5 text-muted-foreground" />
+              <Share2 className="text-muted-foreground mr-2 size-3.5" />
               Diagrams
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-44 rounded-[3px] border-ide-border bg-ide-panel">
+            <ContextMenuSubContent className="border-ide-border bg-ide-panel w-44 rounded-[3px]">
               <ContextMenuItem
                 onClick={() =>
                   openSchemaToolsDialog({
@@ -843,10 +877,10 @@ export function DatabaseContextMenu({
         {/* 18. DDL Mapping > */}
         <ContextMenuSub>
           <ContextMenuSubTrigger>
-            <Code2 className="mr-2 size-3.5 text-muted-foreground" />
+            <Code2 className="text-muted-foreground mr-2 size-3.5" />
             DDL Mapping
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-44 rounded-[3px] border-ide-border bg-ide-panel">
+          <ContextMenuSubContent className="border-ide-border bg-ide-panel w-44 rounded-[3px]">
             <ContextMenuItem onClick={() => handleGenerateDdl(false)}>
               Generate DDL
             </ContextMenuItem>
@@ -860,17 +894,17 @@ export function DatabaseContextMenu({
         {(nodeType === "datasource" || nodeType === "database") && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <Activity className="mr-2 size-3.5 text-muted-foreground" />
+              <Activity className="text-muted-foreground mr-2 size-3.5" />
               Diagnostics
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-48 rounded-[3px] border-ide-border bg-ide-panel">
+            <ContextMenuSubContent className="border-ide-border bg-ide-panel w-48 rounded-[3px]">
               <ContextMenuItem
                 onClick={async () => {
                   try {
-                    await refreshDatabases(connection.id)
-                    toast.success(`Connection "${connection.name}" healthy`)
+                    await refreshDatabases(connection.id);
+                    toast.success(`Connection "${connection.name}" healthy`);
                   } catch (err) {
-                    toast.error(err instanceof Error ? err.message : "Test failed")
+                    toast.error(err instanceof Error ? err.message : "Test failed");
                   }
                 }}
               >
@@ -913,8 +947,8 @@ export function DatabaseContextMenu({
                   confirmLabel: "Remove Data Source",
                   destructive: true,
                   onConfirm: async () => {
-                    await deleteConnection(connection.id)
-                    toast.info(`Removed data source "${connection.name}"`)
+                    await deleteConnection(connection.id);
+                    toast.info(`Removed data source "${connection.name}"`);
                   },
                 })
               }
@@ -927,5 +961,5 @@ export function DatabaseContextMenu({
         )}
       </ContextMenuContent>
     </ContextMenu>
-  )
+  );
 }

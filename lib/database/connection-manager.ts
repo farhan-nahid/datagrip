@@ -1,80 +1,81 @@
-import { Pool as PgPool, types as pgTypes } from "pg"
-import mysql from "mysql2/promise"
+import mysql from "mysql2/promise";
+import { Pool as PgPool, types as pgTypes } from "pg";
 import type {
   DatabaseAdapter,
   ServerConnectionConfig,
-} from "@/lib/database/adapters/database-adapter"
-import { PostgresAdapter } from "@/lib/database/adapters/postgres-adapter"
-import { MysqlAdapter } from "@/lib/database/adapters/mysql-adapter"
+} from "@/lib/database/adapters/database-adapter";
+import { MysqlAdapter } from "@/lib/database/adapters/mysql-adapter";
+import { PostgresAdapter } from "@/lib/database/adapters/postgres-adapter";
 
 interface RegisteredConnection {
-  config: ServerConnectionConfig
-  sessionId: string
+  config: ServerConnectionConfig;
+  sessionId: string;
 }
 
 interface GlobalDbStore {
-  configs: Map<string, RegisteredConnection>
-  pgPools: Map<string, PgPool>
-  mysqlPools: Map<string, mysql.Pool>
+  configs: Map<string, RegisteredConnection>;
+  pgPools: Map<string, PgPool>;
+  mysqlPools: Map<string, mysql.Pool>;
 }
 
-const globalForDb = globalThis as unknown as { __datagripDbStore?: GlobalDbStore }
+const globalForDb = globalThis as unknown as { __datagripDbStore?: GlobalDbStore };
 
 const store: GlobalDbStore = globalForDb.__datagripDbStore ?? {
   configs: new Map<string, RegisteredConnection>(),
   pgPools: new Map<string, PgPool>(),
   mysqlPools: new Map<string, mysql.Pool>(),
-}
+};
 
 if (!globalForDb.__datagripDbStore) {
-  globalForDb.__datagripDbStore = store
+  globalForDb.__datagripDbStore = store;
 }
 
 export function registerConnectionConfig(
   config: ServerConnectionConfig,
-  sessionId: string
+  sessionId: string,
 ): void {
-  store.configs.set(config.id, { config, sessionId })
+  store.configs.set(config.id, { config, sessionId });
 }
 
 export function getConnectionConfig(
   id: string,
-  sessionId?: string
+  sessionId?: string,
 ): ServerConnectionConfig | undefined {
-  const entry = store.configs.get(id)
-  if (!entry) return undefined
+  const entry = store.configs.get(id);
+  if (!entry) return undefined;
   if (sessionId && entry.sessionId !== sessionId) {
-    throw new Error("Unauthorized: connection does not belong to the active session.")
+    throw new Error("Unauthorized: connection does not belong to the active session.");
   }
-  return entry.config
+  return entry.config;
 }
 
 export async function removeConnectionConfig(
   id: string,
-  sessionId?: string
+  sessionId?: string,
 ): Promise<void> {
-  const entry = store.configs.get(id)
+  const entry = store.configs.get(id);
   if (entry && sessionId && entry.sessionId !== sessionId) {
-    throw new Error("Unauthorized: connection does not belong to the active session.")
+    throw new Error("Unauthorized: connection does not belong to the active session.");
   }
-  store.configs.delete(id)
-  await closePoolsForConnection(id)
+  store.configs.delete(id);
+  await closePoolsForConnection(id);
 }
 
 export function getPgPool(config: ServerConnectionConfig, database: string): PgPool {
-  const key = `${config.id}::${database}`
-  const existing = store.pgPools.get(key)
-  if (existing) return existing
+  const key = `${config.id}::${database}`;
+  const existing = store.pgPools.get(key);
+  if (existing) return existing;
 
-  const host = config.resolvedAddress ?? config.host
-  const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[")
+  const host = config.resolvedAddress ?? config.host;
+  const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[");
   const ssl =
     config.sslMode === "disable"
       ? false
       : {
-          rejectUnauthorized: config.sslMode === "verify-full" || config.sslMode === "verify-ca",
+          rejectUnauthorized:
+            config.sslMode === "verify-full" || config.sslMode === "verify-ca",
           ...(!hostIsIp ? { servername: config.host } : {}),
-        }
+        };
 
   const pool = new PgPool({
     host,
@@ -93,31 +94,35 @@ export function getPgPool(config: ServerConnectionConfig, database: string): PgP
     types: {
       getTypeParser(oid: number, format?: "text" | "binary") {
         if (oid === 1082 || oid === 1114 || oid === 1184) {
-          return (value: string) => value
+          return (value: string) => value;
         }
-        return pgTypes.getTypeParser(oid, format)
+        return pgTypes.getTypeParser(oid, format);
       },
     },
-  })
+  });
 
-  store.pgPools.set(key, pool)
-  return pool
+  store.pgPools.set(key, pool);
+  return pool;
 }
 
-export function getMysqlPool(config: ServerConnectionConfig, database?: string): mysql.Pool {
-  const key = `${config.id}::${database ?? "__root__"}`
-  const existing = store.mysqlPools.get(key)
-  if (existing) return existing
+export function getMysqlPool(
+  config: ServerConnectionConfig,
+  database?: string,
+): mysql.Pool {
+  const key = `${config.id}::${database ?? "__root__"}`;
+  const existing = store.mysqlPools.get(key);
+  if (existing) return existing;
 
-  const host = config.resolvedAddress ?? config.host
-  const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[")
+  const host = config.resolvedAddress ?? config.host;
+  const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[");
   const ssl =
     config.sslMode === "disable"
       ? undefined
       : {
-          rejectUnauthorized: config.sslMode === "verify-full" || config.sslMode === "verify-ca",
+          rejectUnauthorized:
+            config.sslMode === "verify-full" || config.sslMode === "verify-ca",
           ...(!hostIsIp ? { servername: config.host } : {}),
-        }
+        };
 
   const pool = mysql.createPool({
     host,
@@ -134,53 +139,53 @@ export function getMysqlPool(config: ServerConnectionConfig, database?: string):
     timezone: "Z",
     dateStrings: true,
     jsonStrings: true,
-  })
+  });
   pool.pool.on("connection", (connection) => {
-    connection.query("SET time_zone = '+00:00'")
-  })
+    connection.query("SET time_zone = '+00:00'");
+  });
 
-  store.mysqlPools.set(key, pool)
-  return pool
+  store.mysqlPools.set(key, pool);
+  return pool;
 }
 
 export async function closePoolsForDatabase(
   connectionId: string,
-  database: string
+  database: string,
 ): Promise<void> {
-  const key = `${connectionId}::${database}`
-  const pgPool = store.pgPools.get(key)
+  const key = `${connectionId}::${database}`;
+  const pgPool = store.pgPools.get(key);
   if (pgPool) {
-    await pgPool.end().catch(() => {})
-    store.pgPools.delete(key)
+    await pgPool.end().catch(() => {});
+    store.pgPools.delete(key);
   }
-  const mysqlPool = store.mysqlPools.get(key)
+  const mysqlPool = store.mysqlPools.get(key);
   if (mysqlPool) {
-    await mysqlPool.end().catch(() => {})
-    store.mysqlPools.delete(key)
+    await mysqlPool.end().catch(() => {});
+    store.mysqlPools.delete(key);
   }
 }
 
 export async function closePoolsForConnection(connectionId: string): Promise<void> {
   for (const [key, pool] of store.pgPools.entries()) {
     if (key.startsWith(`${connectionId}::`)) {
-      await pool.end().catch(() => {})
-      store.pgPools.delete(key)
+      await pool.end().catch(() => {});
+      store.pgPools.delete(key);
     }
   }
   for (const [key, pool] of store.mysqlPools.entries()) {
     if (key.startsWith(`${connectionId}::`)) {
-      await pool.end().catch(() => {})
-      store.mysqlPools.delete(key)
+      await pool.end().catch(() => {});
+      store.mysqlPools.delete(key);
     }
   }
 }
 
 export function getAdapterForConfig(config: ServerConnectionConfig): DatabaseAdapter {
   if (config.engine === "postgresql") {
-    return new PostgresAdapter(config)
+    return new PostgresAdapter(config);
   }
   if (config.engine === "mysql" || config.engine === "mariadb") {
-    return new MysqlAdapter(config)
+    return new MysqlAdapter(config);
   }
-  throw new Error(`Backend adapter for engine "${config.engine}" is not configured yet.`)
+  throw new Error(`Backend adapter for engine "${config.engine}" is not configured yet.`);
 }

@@ -1,5 +1,4 @@
 import {
-  quotePgIdent,
   type BackendQueryResult,
   type CreateObjectInput,
   type DatabaseAdapter,
@@ -7,13 +6,14 @@ import {
   type DatabaseObjectRef,
   type DropObjectInput,
   type ObjectProperties,
+  quotePgIdent,
   type RenameObjectInput,
   type SchemaInfo,
   type SchemaObjectsInfo,
   type ServerConnectionConfig,
   type TableInfo,
-} from "@/lib/database/adapters/database-adapter"
-import { closePoolsForDatabase, getPgPool } from "@/lib/database/connection-manager"
+} from "@/lib/database/adapters/database-adapter";
+import { closePoolsForDatabase, getPgPool } from "@/lib/database/connection-manager";
 import type {
   CellValue,
   ColumnMetadata,
@@ -21,19 +21,20 @@ import type {
   ForeignKeyMetadata,
   IndexMetadata,
   RowRecord,
-} from "@/types/database"
+} from "@/types/database";
 
 function toCellValue(val: unknown): CellValue {
-  if (val === null || val === undefined) return null
-  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") return val
-  if (typeof val === "bigint") return val.toString()
-  if (Buffer.isBuffer(val)) return `0x${val.toString("hex")}`
-  if (val instanceof Uint8Array) return `0x${Buffer.from(val).toString("hex")}`
-  if (val instanceof Date) return val.toISOString()
+  if (val === null || val === undefined) return null;
+  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean")
+    return val;
+  if (typeof val === "bigint") return val.toString();
+  if (Buffer.isBuffer(val)) return `0x${val.toString("hex")}`;
+  if (val instanceof Uint8Array) return `0x${Buffer.from(val).toString("hex")}`;
+  if (val instanceof Date) return val.toISOString();
   try {
-    return JSON.stringify(val)
+    return JSON.stringify(val);
   } catch {
-    return String(val)
+    return String(val);
   }
 }
 
@@ -41,26 +42,28 @@ export class PostgresAdapter implements DatabaseAdapter {
   constructor(private readonly config: ServerConnectionConfig) {}
 
   private pool(database?: string) {
-    return getPgPool(this.config, database || this.config.database || "postgres")
+    return getPgPool(this.config, database || this.config.database || "postgres");
   }
 
   async testConnection(): Promise<{ ok: boolean; version: string; latencyMs: number }> {
-    const start = performance.now()
-    const res = await this.pool().query<{ version: string }>("SELECT version() AS version")
-    const latencyMs = Math.max(1, Math.round(performance.now() - start))
-    const raw = res.rows[0]?.version ?? "PostgreSQL"
-    const shortVersion = raw.split(" on ")[0] || "PostgreSQL"
-    return { ok: true, version: shortVersion, latencyMs }
+    const start = performance.now();
+    const res = await this.pool().query<{ version: string }>(
+      "SELECT version() AS version",
+    );
+    const latencyMs = Math.max(1, Math.round(performance.now() - start));
+    const raw = res.rows[0]?.version ?? "PostgreSQL";
+    const shortVersion = raw.split(" on ")[0] || "PostgreSQL";
+    return { ok: true, version: shortVersion, latencyMs };
   }
 
   async discoverDatabases(includeTemplates = false): Promise<DatabaseInfo[]> {
     const res = await this.pool().query<{
-      datname: string
-      owner: string
-      datallowconn: boolean
-      encoding: string
-      datistemplate: boolean
-      size_bytes: string
+      datname: string;
+      owner: string;
+      datallowconn: boolean;
+      encoding: string;
+      datistemplate: boolean;
+      size_bytes: string;
     }>(
       `SELECT
         datname,
@@ -76,8 +79,8 @@ export class PostgresAdapter implements DatabaseAdapter {
       WHERE ($1::boolean OR datistemplate = false)
         AND (has_database_privilege(datname, 'CONNECT') OR datallowconn = false)
       ORDER BY datname;`,
-      [includeTemplates]
-    )
+      [includeTemplates],
+    );
 
     return res.rows.map((r) => ({
       name: r.datname,
@@ -86,13 +89,13 @@ export class PostgresAdapter implements DatabaseAdapter {
       allowConnect: r.datallowconn,
       isTemplate: r.datistemplate,
       sizeBytes: Number(r.size_bytes) || 0,
-    }))
+    }));
   }
 
   async getSchemas(database: string): Promise<SchemaInfo[]> {
     const res = await this.pool(database).query<{
-      schema_name: string
-      owner: string
+      schema_name: string;
+      owner: string;
     }>(
       `SELECT
         n.nspname AS schema_name,
@@ -106,21 +109,21 @@ export class PostgresAdapter implements DatabaseAdapter {
              WHEN n.nspname IN ('pg_catalog', 'information_schema') THEN 2
              ELSE 1
         END,
-        n.nspname;`
-    )
+        n.nspname;`,
+    );
 
     return res.rows.map((r) => ({
       name: r.schema_name,
       owner: r.owner,
       isSystem: r.schema_name === "pg_catalog" || r.schema_name === "information_schema",
-    }))
+    }));
   }
 
   async getTables(database: string, schema: string): Promise<TableInfo[]> {
     const res = await this.pool(database).query<{
-      table_name: string
-      row_count: string
-      size_bytes: string
+      table_name: string;
+      row_count: string;
+      size_bytes: string;
     }>(
       `SELECT
         c.relname AS table_name,
@@ -131,18 +134,18 @@ export class PostgresAdapter implements DatabaseAdapter {
       WHERE n.nspname = $1
         AND c.relkind IN ('r', 'p')
       ORDER BY c.relname;`,
-      [schema]
-    )
+      [schema],
+    );
 
     return res.rows.map((r) => ({
       name: r.table_name,
       rowCount: Number(r.row_count) || 0,
       sizeBytes: Number(r.size_bytes) || 0,
-    }))
+    }));
   }
 
   async getSchemaObjects(database: string, schema: string): Promise<SchemaObjectsInfo> {
-    const pool = this.pool(database)
+    const pool = this.pool(database);
 
     const [tables, viewsRes, routinesRes, seqRes, typesRes] = await Promise.all([
       this.getTables(database, schema),
@@ -151,15 +154,15 @@ export class PostgresAdapter implements DatabaseAdapter {
          FROM pg_views
          WHERE schemaname = $1
          ORDER BY viewname;`,
-        [schema]
+        [schema],
       ),
       pool.query<{
-        proname: string
-        prokind: string
-        return_type: string
-        args: string
-        lang: string
-        prosrc: string
+        proname: string;
+        prokind: string;
+        return_type: string;
+        args: string;
+        lang: string;
+        prosrc: string;
       }>(
         `SELECT
           p.proname,
@@ -174,19 +177,19 @@ export class PostgresAdapter implements DatabaseAdapter {
         WHERE n.nspname = $1
           AND p.prokind IN ('f', 'p')
         ORDER BY p.proname;`,
-        [schema]
+        [schema],
       ),
       pool.query<{
-        sequence_name: string
-        increment: string
-        minimum_value: string
-        maximum_value: string
+        sequence_name: string;
+        increment: string;
+        minimum_value: string;
+        maximum_value: string;
       }>(
         `SELECT sequence_name, increment, minimum_value, maximum_value
          FROM information_schema.sequences
          WHERE sequence_schema = $1
          ORDER BY sequence_name;`,
-        [schema]
+        [schema],
       ),
       pool.query<{ typname: string; typtype: string }>(
         `SELECT t.typname, t.typtype::text
@@ -195,9 +198,9 @@ export class PostgresAdapter implements DatabaseAdapter {
          WHERE n.nspname = $1
            AND t.typtype IN ('e', 'd')
          ORDER BY t.typname;`,
-        [schema]
+        [schema],
       ),
-    ])
+    ]);
 
     const functions = routinesRes.rows
       .filter((r) => r.prokind === "f")
@@ -209,7 +212,7 @@ export class PostgresAdapter implements DatabaseAdapter {
         parameters: r.args || "",
         language: r.lang,
         definition: `CREATE OR REPLACE FUNCTION ${quotePgIdent(schema)}.${quotePgIdent(r.proname)}(${r.args || ""})\nRETURNS ${r.return_type || "void"}\nLANGUAGE ${r.lang}\nAS $$\n${r.prosrc}\n$$;`,
-      }))
+      }));
 
     const procedures = routinesRes.rows
       .filter((r) => r.prokind === "p")
@@ -221,7 +224,7 @@ export class PostgresAdapter implements DatabaseAdapter {
         parameters: r.args || "",
         language: r.lang,
         definition: `CREATE OR REPLACE PROCEDURE ${quotePgIdent(schema)}.${quotePgIdent(r.proname)}(${r.args || ""})\nLANGUAGE ${r.lang}\nAS $$\n${r.prosrc}\n$$;`,
-      }))
+      }));
 
     return {
       tables,
@@ -247,19 +250,23 @@ export class PostgresAdapter implements DatabaseAdapter {
         kind: t.typtype === "e" ? "enum" : "domain",
         definition: `-- ${t.typtype === "e" ? "ENUM" : "DOMAIN"} ${schema}.${t.typname}`,
       })),
-    }
+    };
   }
 
-  async getColumns(database: string, schema: string, table: string): Promise<ColumnMetadata[]> {
+  async getColumns(
+    database: string,
+    schema: string,
+    table: string,
+  ): Promise<ColumnMetadata[]> {
     const res = await this.pool(database).query<{
-      column_name: string
-      udt_name: string
-      is_nullable: string
-      column_default: string | null
-      is_pk: boolean
-      is_fk: boolean
-      ref_table: string | null
-      ref_column: string | null
+      column_name: string;
+      udt_name: string;
+      is_nullable: string;
+      column_default: string | null;
+      is_pk: boolean;
+      is_fk: boolean;
+      ref_table: string | null;
+      ref_column: string | null;
     }>(
       `SELECT
         c.column_name,
@@ -294,8 +301,8 @@ export class PostgresAdapter implements DatabaseAdapter {
       WHERE c.table_schema = $1
         AND c.table_name = $2
       ORDER BY c.ordinal_position;`,
-      [schema, table]
-    )
+      [schema, table],
+    );
 
     return res.rows.map((r) => ({
       name: r.column_name,
@@ -304,20 +311,20 @@ export class PostgresAdapter implements DatabaseAdapter {
       defaultValue: r.column_default ?? undefined,
       isPrimaryKey: r.is_pk,
       isForeignKey: r.is_fk,
-    }))
+    }));
   }
 
   async getTableDetails(
     database: string,
     schema: string,
-    table: string
+    table: string,
   ): Promise<{
-    columns: ColumnMetadata[]
-    indexes: IndexMetadata[]
-    foreignKeys: ForeignKeyMetadata[]
-    constraints: ConstraintMetadata[]
+    columns: ColumnMetadata[];
+    indexes: IndexMetadata[];
+    foreignKeys: ForeignKeyMetadata[];
+    constraints: ConstraintMetadata[];
   }> {
-    const pool = this.pool(database)
+    const pool = this.pool(database);
     const [columns, idxRes, conRes] = await Promise.all([
       this.getColumns(database, schema, table),
       pool.query<{ indexname: string; indexdef: string }>(
@@ -325,7 +332,7 @@ export class PostgresAdapter implements DatabaseAdapter {
          FROM pg_indexes
          WHERE schemaname = $1 AND tablename = $2
          ORDER BY indexname;`,
-        [schema, table]
+        [schema, table],
       ),
       pool.query<{ conname: string; contype: string; def: string }>(
         `SELECT con.conname, con.contype::text, pg_get_constraintdef(con.oid) AS def
@@ -334,9 +341,9 @@ export class PostgresAdapter implements DatabaseAdapter {
          JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
          WHERE nsp.nspname = $1 AND rel.relname = $2
          ORDER BY con.conname;`,
-        [schema, table]
+        [schema, table],
       ),
-    ])
+    ]);
 
     const indexes: IndexMetadata[] = idxRes.rows.map((r) => ({
       name: r.indexname,
@@ -349,7 +356,7 @@ export class PostgresAdapter implements DatabaseAdapter {
           : r.indexdef.toLowerCase().includes("using hash")
             ? "hash"
             : "btree",
-    }))
+    }));
 
     const constraints: ConstraintMetadata[] = conRes.rows.map((r) => ({
       name: r.conname,
@@ -362,41 +369,45 @@ export class PostgresAdapter implements DatabaseAdapter {
               ? "UNIQUE"
               : "CHECK",
       definition: r.def,
-    }))
+    }));
 
-    return { columns, indexes, foreignKeys: [], constraints }
+    return { columns, indexes, foreignKeys: [], constraints };
   }
 
-  async executeQuery(database: string, sql: string, schema?: string): Promise<BackendQueryResult> {
-    const pool = this.pool(database)
-    const client = await pool.connect()
-    const start = performance.now()
-    let destroyClient = false
-    let originalSearchPath: string | null = null
+  async executeQuery(
+    database: string,
+    sql: string,
+    schema?: string,
+  ): Promise<BackendQueryResult> {
+    const pool = this.pool(database);
+    const client = await pool.connect();
+    const start = performance.now();
+    let destroyClient = false;
+    let originalSearchPath: string | null = null;
     try {
       if (schema) {
         const state = await client.query<{ search_path: string }>(
-          "SELECT current_setting('search_path') AS search_path"
-        )
-        originalSearchPath = state.rows[0]?.search_path ?? '"$user", public'
+          "SELECT current_setting('search_path') AS search_path",
+        );
+        originalSearchPath = state.rows[0]?.search_path ?? '"$user", public';
         await client.query("SELECT set_config('search_path', $1, false)", [
           `${quotePgIdent(schema)}, public`,
-        ])
+        ]);
       }
-      const res = await client.query(sql)
-      const executionTimeMs = Math.max(1, Math.round(performance.now() - start))
+      const res = await client.query(sql);
+      const executionTimeMs = Math.max(1, Math.round(performance.now() - start));
 
       const columns = (res.fields ?? []).map((f) => ({
         name: f.name,
         dataType: String(f.dataTypeID),
-      }))
+      }));
       const rows: RowRecord[] = (res.rows ?? []).map((row) => {
-        const mapped: RowRecord = {}
+        const mapped: RowRecord = {};
         for (const [k, v] of Object.entries(row)) {
-          mapped[k] = toCellValue(v)
+          mapped[k] = toCellValue(v);
         }
-        return mapped
-      })
+        return mapped;
+      });
 
       return {
         columns,
@@ -408,36 +419,47 @@ export class PostgresAdapter implements DatabaseAdapter {
           rows.length === 0 && res.command
             ? `${res.command} completed (${res.rowCount ?? 0} rows affected)`
             : undefined,
-      }
+      };
     } catch (error) {
-      const code = (error as { code?: string })?.code
+      const code = (error as { code?: string })?.code;
       if (
         code &&
-        ["57P01", "57P02", "57P03", "08000", "08003", "08006", "ECONNRESET", "EPIPE"].includes(code)
+        [
+          "57P01",
+          "57P02",
+          "57P03",
+          "08000",
+          "08003",
+          "08006",
+          "ECONNRESET",
+          "EPIPE",
+        ].includes(code)
       ) {
-        destroyClient = true
+        destroyClient = true;
       }
-      throw error
+      throw error;
     } finally {
       if (originalSearchPath !== null && !destroyClient) {
         try {
-          await client.query("SELECT set_config('search_path', $1, false)", [originalSearchPath])
+          await client.query("SELECT set_config('search_path', $1, false)", [
+            originalSearchPath,
+          ]);
         } catch {
-          destroyClient = true
+          destroyClient = true;
         }
       }
-      client.release(destroyClient ? true : undefined)
+      client.release(destroyClient ? true : undefined);
     }
   }
 
   async createObject(input: CreateObjectInput): Promise<void> {
     if (input.kind === "database") {
-      await this.pool().query(`CREATE DATABASE ${quotePgIdent(input.name)};`)
-      return
+      await this.pool().query(`CREATE DATABASE ${quotePgIdent(input.name)};`);
+      return;
     }
     if (input.kind === "schema") {
-      await this.pool(input.database).query(`CREATE SCHEMA ${quotePgIdent(input.name)};`)
-      return
+      await this.pool(input.database).query(`CREATE SCHEMA ${quotePgIdent(input.name)};`);
+      return;
     }
     if (input.kind === "table") {
       const cols =
@@ -447,89 +469,91 @@ export class PostgresAdapter implements DatabaseAdapter {
                 (c) =>
                   `${quotePgIdent(c.name)} ${c.type}${c.primaryKey ? " PRIMARY KEY" : ""}${
                     !c.nullable && !c.primaryKey ? " NOT NULL" : ""
-                  }`
+                  }`,
               )
               .join(",\n  ")
-          : `id serial PRIMARY KEY,\n  created_at timestamptz NOT NULL DEFAULT now()`
+          : `id serial PRIMARY KEY,\n  created_at timestamptz NOT NULL DEFAULT now()`;
       await this.pool(input.database).query(
-        `CREATE TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.name)} (\n  ${cols}\n);`
-      )
+        `CREATE TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.name)} (\n  ${cols}\n);`,
+      );
     }
   }
 
   async renameObject(input: RenameObjectInput): Promise<void> {
     if (input.kind === "database") {
       await this.pool().query(
-        `ALTER DATABASE ${quotePgIdent(input.oldName)} RENAME TO ${quotePgIdent(input.newName)};`
-      )
-      return
+        `ALTER DATABASE ${quotePgIdent(input.oldName)} RENAME TO ${quotePgIdent(input.newName)};`,
+      );
+      return;
     }
     if (input.kind === "schema") {
       await this.pool(input.database).query(
-        `ALTER SCHEMA ${quotePgIdent(input.oldName)} RENAME TO ${quotePgIdent(input.newName)};`
-      )
-      return
+        `ALTER SCHEMA ${quotePgIdent(input.oldName)} RENAME TO ${quotePgIdent(input.newName)};`,
+      );
+      return;
     }
     if (input.kind === "table" && input.schema) {
       await this.pool(input.database).query(
-        `ALTER TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.oldName)} RENAME TO ${quotePgIdent(input.newName)};`
-      )
-      return
+        `ALTER TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.oldName)} RENAME TO ${quotePgIdent(input.newName)};`,
+      );
+      return;
     }
     if (input.kind === "column" && input.schema && input.table) {
       await this.pool(input.database).query(
-        `ALTER TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.table)} RENAME COLUMN ${quotePgIdent(input.oldName)} TO ${quotePgIdent(input.newName)};`
-      )
+        `ALTER TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.table)} RENAME COLUMN ${quotePgIdent(input.oldName)} TO ${quotePgIdent(input.newName)};`,
+      );
     }
   }
 
   async dropObject(input: DropObjectInput): Promise<void> {
-    const cascade = input.cascade ? " CASCADE" : ""
+    const cascade = input.cascade ? " CASCADE" : "";
     if (input.kind === "database") {
       if (input.name === this.config.database) {
         throw new Error(
-          `Cannot drop the active initial/maintenance database "${input.name}". Connect via another maintenance database (e.g. "postgres") first.`
-        )
+          `Cannot drop the active initial/maintenance database "${input.name}". Connect via another maintenance database (e.g. "postgres") first.`,
+        );
       }
-      await closePoolsForDatabase(this.config.id, input.name)
+      await closePoolsForDatabase(this.config.id, input.name);
       await this.pool(this.config.database || "postgres").query(
-        `DROP DATABASE ${quotePgIdent(input.name)};`
-      )
-      return
+        `DROP DATABASE ${quotePgIdent(input.name)};`,
+      );
+      return;
     }
     if (input.kind === "schema") {
-      await this.pool(input.database).query(`DROP SCHEMA ${quotePgIdent(input.name)}${cascade};`)
-      return
+      await this.pool(input.database).query(
+        `DROP SCHEMA ${quotePgIdent(input.name)}${cascade};`,
+      );
+      return;
     }
     if (input.kind === "table" && input.schema) {
       await this.pool(input.database).query(
-        `DROP TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.name)}${cascade};`
-      )
-      return
+        `DROP TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.name)}${cascade};`,
+      );
+      return;
     }
     if (input.kind === "view" && input.schema) {
       await this.pool(input.database).query(
-        `DROP VIEW ${quotePgIdent(input.schema)}.${quotePgIdent(input.name)}${cascade};`
-      )
-      return
+        `DROP VIEW ${quotePgIdent(input.schema)}.${quotePgIdent(input.name)}${cascade};`,
+      );
+      return;
     }
     if (input.kind === "column" && input.schema && input.table) {
       await this.pool(input.database).query(
-        `ALTER TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.table)} DROP COLUMN ${quotePgIdent(input.name)}${cascade};`
-      )
+        `ALTER TABLE ${quotePgIdent(input.schema)}.${quotePgIdent(input.table)} DROP COLUMN ${quotePgIdent(input.name)}${cascade};`,
+      );
     }
   }
 
   async truncateTable(database: string, schema: string, table: string): Promise<void> {
     await this.pool(database).query(
-      `TRUNCATE TABLE ${quotePgIdent(schema)}.${quotePgIdent(table)};`
-    )
+      `TRUNCATE TABLE ${quotePgIdent(schema)}.${quotePgIdent(table)};`,
+    );
   }
 
   async getObjectProperties(object: DatabaseObjectRef): Promise<ObjectProperties> {
     if (object.type === "database") {
-      const dbs = await this.discoverDatabases(true)
-      const db = dbs.find((d) => d.name === object.name)
+      const dbs = await this.discoverDatabases(true);
+      const db = dbs.find((d) => d.name === object.name);
       return {
         name: object.name,
         type: "PostgreSQL Database",
@@ -540,11 +564,15 @@ export class PostgresAdapter implements DatabaseAdapter {
           "Allow Connections": db?.allowConnect ?? true,
           "Template Database": db?.isTemplate ?? false,
         },
-      }
+      };
     }
 
     if (object.type === "table" && object.database && object.schema) {
-      const details = await this.getTableDetails(object.database, object.schema, object.name)
+      const details = await this.getTableDetails(
+        object.database,
+        object.schema,
+        object.name,
+      );
       return {
         name: `${object.schema}.${object.name}`,
         type: "PostgreSQL Table",
@@ -553,7 +581,7 @@ export class PostgresAdapter implements DatabaseAdapter {
           Indexes: details.indexes.length,
           Constraints: details.constraints.length,
         },
-      }
+      };
     }
 
     return {
@@ -564,32 +592,36 @@ export class PostgresAdapter implements DatabaseAdapter {
         Port: this.config.port,
         Username: this.config.username,
       },
-    }
+    };
   }
 
   async generateDDL(object: DatabaseObjectRef): Promise<string> {
     if (object.type === "database") {
-      return `CREATE DATABASE ${quotePgIdent(object.name)};`
+      return `CREATE DATABASE ${quotePgIdent(object.name)};`;
     }
     if (object.type === "schema") {
-      return `CREATE SCHEMA ${quotePgIdent(object.name)};`
+      return `CREATE SCHEMA ${quotePgIdent(object.name)};`;
     }
     if (object.type === "table" && object.database && object.schema) {
-      const details = await this.getTableDetails(object.database, object.schema, object.name)
+      const details = await this.getTableDetails(
+        object.database,
+        object.schema,
+        object.name,
+      );
       const colLines = details.columns.map((c) => {
-        const parts = [`    ${quotePgIdent(c.name)} ${c.dataType}`]
-        if (!c.nullable) parts.push("NOT NULL")
-        if (c.defaultValue) parts.push(`DEFAULT ${c.defaultValue}`)
-        return parts.join(" ")
-      })
+        const parts = [`    ${quotePgIdent(c.name)} ${c.dataType}`];
+        if (!c.nullable) parts.push("NOT NULL");
+        if (c.defaultValue) parts.push(`DEFAULT ${c.defaultValue}`);
+        return parts.join(" ");
+      });
       const conLines = details.constraints.map(
-        (con) => `    CONSTRAINT ${quotePgIdent(con.name)} ${con.definition}`
-      )
+        (con) => `    CONSTRAINT ${quotePgIdent(con.name)} ${con.definition}`,
+      );
       return `CREATE TABLE ${quotePgIdent(object.schema)}.${quotePgIdent(object.name)} (\n${[
         ...colLines,
         ...conLines,
-      ].join(",\n")}\n);`
+      ].join(",\n")}\n);`;
     }
-    return `-- DDL for ${object.type} ${object.name}`
+    return `-- DDL for ${object.type} ${object.name}`;
   }
 }

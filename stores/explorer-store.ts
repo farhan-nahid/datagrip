@@ -1,21 +1,21 @@
-import { create } from "zustand"
-import { createJSONStorage, persist } from "zustand/middleware"
-import { safeLocalStorage } from "@/lib/safe-storage"
-import type { SelectedTreeNode } from "@/types/database"
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { safeLocalStorage } from "@/lib/safe-storage";
+import type { SelectedTreeNode } from "@/types/database";
 
 interface ExplorerState {
-  expandedIds: Record<string, boolean>
-  selectedNode: SelectedTreeNode | null
-  searchQuery: string
-  lastSyncedAt: string
+  expandedIds: Record<string, boolean>;
+  selectedNode: SelectedTreeNode | null;
+  searchQuery: string;
+  lastSyncedAt: string;
 
-  toggleNode: (id: string) => void
-  setExpanded: (id: string, expanded: boolean) => void
-  expandAllDefaults: () => void
-  collapseAll: () => void
-  setSelectedNode: (node: SelectedTreeNode | null) => void
-  setSearchQuery: (q: string) => void
-  markSynced: () => void
+  toggleNode: (id: string) => void;
+  setExpanded: (id: string, expanded: boolean) => void;
+  expandAllDefaults: () => void;
+  collapseAll: () => void;
+  setSelectedNode: (node: SelectedTreeNode | null) => void;
+  setSearchQuery: (q: string) => void;
+  markSynced: () => void;
 }
 
 export const useExplorerStore = create<ExplorerState>()(
@@ -63,10 +63,10 @@ export const useExplorerStore = create<ExplorerState>()(
       }),
       migrate: (persisted) => {
         if (!persisted || typeof persisted !== "object") {
-          return { expandedIds: {}, selectedNode: null, searchQuery: "" }
+          return { expandedIds: {}, selectedNode: null, searchQuery: "" };
         }
-        return persisted as Partial<ExplorerState>
+        return persisted as Partial<ExplorerState>;
       },
-    }
-  )
-)
+    },
+  ),
+);

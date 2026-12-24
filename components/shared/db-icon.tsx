@@ -1,6 +1,5 @@
-"use client"
+"use client";
 
-import * as React from "react"
 import {
   Braces,
   Columns3,
@@ -16,16 +15,16 @@ import {
   PlayCircle,
   Server,
   Table2,
-} from "lucide-react"
-import { cn } from "@/lib/utils"
-import type { DatabaseEngine } from "@/types/database"
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { DatabaseEngine } from "@/types/database";
 
 export function EngineIcon({
   engine,
   className,
 }: {
-  engine: DatabaseEngine
-  className?: string
+  engine: DatabaseEngine;
+  className?: string;
 }) {
   const colorMap: Record<DatabaseEngine, string> = {
     postgresql: "text-[#4E8AE0]",
@@ -34,9 +33,9 @@ export function EngineIcon({
     sqlite: "text-[#57965C]",
     mssql: "text-[#E05C5C]",
     mongodb: "text-[#4EA85B]",
-  }
+  };
 
-  return <Database className={cn("size-3.5 shrink-0", colorMap[engine], className)} />
+  return <Database className={cn("size-3.5 shrink-0", colorMap[engine], className)} />;
 }
 
 export function DbObjectIcon({
@@ -58,42 +57,44 @@ export function DbObjectIcon({
     | "extension"
     | "pk"
     | "fk"
-    | "column"
-  open?: boolean
-  className?: string
+    | "column";
+  open?: boolean;
+  className?: string;
 }) {
   switch (kind) {
     case "server":
-      return <Server className={cn("size-3.5 shrink-0 text-[#4E8AE0]", className)} />
+      return <Server className={cn("size-3.5 shrink-0 text-[#4E8AE0]", className)} />;
     case "database":
-      return <Database className={cn("size-3.5 shrink-0 text-[#57965C]", className)} />
+      return <Database className={cn("size-3.5 shrink-0 text-[#57965C]", className)} />;
     case "schema":
-      return <Braces className={cn("size-3.5 shrink-0 text-[#C792EA]", className)} />
+      return <Braces className={cn("size-3.5 shrink-0 text-[#C792EA]", className)} />;
     case "folder":
       return open ? (
         <FolderOpen className={cn("size-3.5 shrink-0 text-[#868A91]", className)} />
       ) : (
         <Folder className={cn("size-3.5 shrink-0 text-[#868A91]", className)} />
-      )
+      );
     case "table":
-      return <Table2 className={cn("size-3.5 shrink-0 text-[#6897BB]", className)} />
+      return <Table2 className={cn("size-3.5 shrink-0 text-[#6897BB]", className)} />;
     case "view":
-      return <Eye className={cn("size-3.5 shrink-0 text-[#B3AE60]", className)} />
+      return <Eye className={cn("size-3.5 shrink-0 text-[#B3AE60]", className)} />;
     case "function":
-      return <FunctionSquare className={cn("size-3.5 shrink-0 text-[#CC7832]", className)} />
+      return (
+        <FunctionSquare className={cn("size-3.5 shrink-0 text-[#CC7832]", className)} />
+      );
     case "procedure":
-      return <PlayCircle className={cn("size-3.5 shrink-0 text-[#CC7832]", className)} />
+      return <PlayCircle className={cn("size-3.5 shrink-0 text-[#CC7832]", className)} />;
     case "sequence":
-      return <Hash className={cn("size-3.5 shrink-0 text-[#9876AA]", className)} />
+      return <Hash className={cn("size-3.5 shrink-0 text-[#9876AA]", className)} />;
     case "type":
-      return <FileCode2 className={cn("size-3.5 shrink-0 text-[#A9B7C6]", className)} />
+      return <FileCode2 className={cn("size-3.5 shrink-0 text-[#A9B7C6]", className)} />;
     case "extension":
-      return <Braces className={cn("size-3.5 shrink-0 text-[#57965C]", className)} />
+      return <Braces className={cn("size-3.5 shrink-0 text-[#57965C]", className)} />;
     case "pk":
-      return <KeyRound className={cn("size-3 shrink-0 text-[#E0A84C]", className)} />
+      return <KeyRound className={cn("size-3 shrink-0 text-[#E0A84C]", className)} />;
     case "fk":
-      return <Link2 className={cn("size-3 shrink-0 text-[#4E8AE0]", className)} />
+      return <Link2 className={cn("size-3 shrink-0 text-[#4E8AE0]", className)} />;
     case "column":
-      return <Columns3 className={cn("size-3 shrink-0 text-[#868A91]", className)} />
+      return <Columns3 className={cn("size-3 shrink-0 text-[#868A91]", className)} />;
   }
 }

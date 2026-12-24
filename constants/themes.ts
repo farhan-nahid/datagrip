@@ -8,40 +8,40 @@ export type AppTheme =
   | "github-light"
   | "monokai"
   | "solarized-dark"
-  | "solarized-light"
+  | "solarized-light";
 
 export interface ThemeDefinition {
-  id: AppTheme
-  label: string
-  isDark: boolean
+  id: AppTheme;
+  label: string;
+  isDark: boolean;
   cssVars: {
-    background: string
-    foreground: string
-    card: string
-    popover: string
-    muted: string
-    mutedForeground: string
-    border: string
-    ideSurface: string
-    idePanel: string
-    ideHover: string
-    ideSelection: string
-    ideBorder: string
-    ideAccent: string
-  }
+    background: string;
+    foreground: string;
+    card: string;
+    popover: string;
+    muted: string;
+    mutedForeground: string;
+    border: string;
+    ideSurface: string;
+    idePanel: string;
+    ideHover: string;
+    ideSelection: string;
+    ideBorder: string;
+    ideAccent: string;
+  };
   monaco: {
-    base: "vs-dark" | "vs"
-    background: string
-    foreground: string
-    lineHighlight: string
-    selection: string
-    lineNumber: string
-    keyword: string
-    string: string
-    number: string
-    comment: string
-    type: string
-  }
+    base: "vs-dark" | "vs";
+    background: string;
+    foreground: string;
+    lineHighlight: string;
+    selection: string;
+    lineNumber: string;
+    keyword: string;
+    string: string;
+    number: string;
+    comment: string;
+    type: string;
+  };
 }
 
 export const APP_THEMES: Record<AppTheme, ThemeDefinition> = {
@@ -375,6 +375,6 @@ export const APP_THEMES: Record<AppTheme, ThemeDefinition> = {
       type: "B58900",
     },
   },
-}
+};
 
-export const THEME_LIST = Object.values(APP_THEMES)
+export const THEME_LIST = Object.values(APP_THEMES);

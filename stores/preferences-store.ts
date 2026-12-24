@@ -1,48 +1,48 @@
-import { create } from "zustand"
-import { createJSONStorage, persist } from "zustand/middleware"
-import { safeLocalStorage } from "@/lib/safe-storage"
-import type { AppTheme } from "@/constants/themes"
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import type { AppTheme } from "@/constants/themes";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
-export const FONT_SIZE_OPTIONS = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24] as const
+export const FONT_SIZE_OPTIONS = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24] as const;
 
 export interface PreferencesState {
   // Appearance
-  theme: AppTheme
-  uiFontSize: number
-  explorerFontSize: number
-  gridFontSize: number
-  compactMode: boolean
+  theme: AppTheme;
+  uiFontSize: number;
+  explorerFontSize: number;
+  gridFontSize: number;
+  compactMode: boolean;
 
   // Editor
-  editorFontSize: number
-  editorFontFamily: string
-  tabSize: number
-  wordWrap: "off" | "on"
-  minimap: boolean
-  lineNumbers: "on" | "off"
-  mouseWheelZoom: boolean
+  editorFontSize: number;
+  editorFontFamily: string;
+  tabSize: number;
+  wordWrap: "off" | "on";
+  minimap: boolean;
+  lineNumbers: "on" | "off";
+  mouseWheelZoom: boolean;
 
   // Database
-  showTemplatesByDefault: boolean
-  autoIntrospection: boolean
-  queryTimeoutMs: number
-  confirmBeforeDrop: boolean
+  showTemplatesByDefault: boolean;
+  autoIntrospection: boolean;
+  queryTimeoutMs: number;
+  confirmBeforeDrop: boolean;
 
   // Workspace
-  restoreSession: boolean
-  restoreEditorTabs: boolean
+  restoreSession: boolean;
+  restoreEditorTabs: boolean;
 
   // Actions
-  setTheme: (theme: AppTheme) => void
-  setEditorFontSize: (size: number) => void
-  increaseEditorFontSize: () => void
-  decreaseEditorFontSize: () => void
-  resetEditorFontSize: () => void
-  setUiFontSize: (size: number) => void
-  setExplorerFontSize: (size: number) => void
-  setGridFontSize: (size: number) => void
-  updatePreferences: (patch: Partial<PreferencesState>) => void
-  resetAllPreferences: () => void
+  setTheme: (theme: AppTheme) => void;
+  setEditorFontSize: (size: number) => void;
+  increaseEditorFontSize: () => void;
+  decreaseEditorFontSize: () => void;
+  resetEditorFontSize: () => void;
+  setUiFontSize: (size: number) => void;
+  setExplorerFontSize: (size: number) => void;
+  setGridFontSize: (size: number) => void;
+  updatePreferences: (patch: Partial<PreferencesState>) => void;
+  resetAllPreferences: () => void;
 }
 
 const DEFAULT_PREFERENCES = {
@@ -64,7 +64,7 @@ const DEFAULT_PREFERENCES = {
   confirmBeforeDrop: true,
   restoreSession: true,
   restoreEditorTabs: true,
-}
+};
 
 export const usePreferencesStore = create<PreferencesState>()(
   persist(
@@ -77,18 +77,19 @@ export const usePreferencesStore = create<PreferencesState>()(
         set({ editorFontSize: Math.min(24, Math.max(10, size)) }),
 
       increaseEditorFontSize: () => {
-        const cur = get().editorFontSize
-        const next = FONT_SIZE_OPTIONS.find((s) => s > cur) ?? 24
-        set({ editorFontSize: next })
+        const cur = get().editorFontSize;
+        const next = FONT_SIZE_OPTIONS.find((s) => s > cur) ?? 24;
+        set({ editorFontSize: next });
       },
 
       decreaseEditorFontSize: () => {
-        const cur = get().editorFontSize
-        const prev = [...FONT_SIZE_OPTIONS].reverse().find((s) => s < cur) ?? 10
-        set({ editorFontSize: prev })
+        const cur = get().editorFontSize;
+        const prev = [...FONT_SIZE_OPTIONS].reverse().find((s) => s < cur) ?? 10;
+        set({ editorFontSize: prev });
       },
 
-      resetEditorFontSize: () => set({ editorFontSize: DEFAULT_PREFERENCES.editorFontSize }),
+      resetEditorFontSize: () =>
+        set({ editorFontSize: DEFAULT_PREFERENCES.editorFontSize }),
 
       setUiFontSize: (uiFontSize) =>
         set({ uiFontSize: Math.min(20, Math.max(10, uiFontSize)) }),
@@ -109,10 +110,10 @@ export const usePreferencesStore = create<PreferencesState>()(
       storage: createJSONStorage(() => safeLocalStorage),
       migrate: (persisted) => {
         if (!persisted || typeof persisted !== "object") {
-          return DEFAULT_PREFERENCES
+          return DEFAULT_PREFERENCES;
         }
-        return { ...DEFAULT_PREFERENCES, ...(persisted as Partial<PreferencesState>) }
+        return { ...DEFAULT_PREFERENCES, ...(persisted as Partial<PreferencesState>) };
       },
-    }
-  )
-)
+    },
+  ),
+);

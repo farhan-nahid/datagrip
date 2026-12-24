@@ -1,6 +1,5 @@
-"use client"
+"use client";
 
-import * as React from "react"
 import {
   ChevronDown,
   ChevronRight,
@@ -14,30 +13,31 @@ import {
   Server,
   SlidersHorizontal,
   X,
-} from "lucide-react"
-import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { DatabaseContextMenu } from "@/components/database-explorer/context-menu/database-context-menu"
-import { DatabaseSelectorPopover } from "@/components/database-explorer/database-selector-popover"
-import { DbObjectIcon, EngineIcon } from "@/components/shared/db-icon"
-import { cn } from "@/lib/utils"
-import { useConnectionStore } from "@/stores/connection-store"
-import { useEditorStore } from "@/stores/editor-store"
-import { useExplorerStore } from "@/stores/explorer-store"
-import { usePreferencesStore } from "@/stores/preferences-store"
-import { useWorkspaceStore } from "@/stores/workspace-store"
+} from "lucide-react";
+import * as React from "react";
+import { toast } from "sonner";
+import { DatabaseContextMenu } from "@/components/database-explorer/context-menu/database-context-menu";
+import { DatabaseSelectorPopover } from "@/components/database-explorer/database-selector-popover";
+import { DbObjectIcon, EngineIcon } from "@/components/shared/db-icon";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { useConnectionStore } from "@/stores/connection-store";
+import { useEditorStore } from "@/stores/editor-store";
+import { useExplorerStore } from "@/stores/explorer-store";
+import { usePreferencesStore } from "@/stores/preferences-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
 import type {
   DatabaseConnection,
   DatabaseMetadata,
   SchemaMetadata,
   TableMetadata,
-} from "@/types/database"
+} from "@/types/database";
 
 export function DatabaseExplorer() {
-  const [showSearch, setShowSearch] = React.useState(false)
+  const [showSearch, setShowSearch] = React.useState(false);
 
   const {
     connections,
@@ -48,7 +48,7 @@ export function DatabaseExplorer() {
     loadSchemas,
     loadSchemaObjects,
     loadTableColumns,
-  } = useConnectionStore()
+  } = useConnectionStore();
 
   const {
     expandedIds,
@@ -60,89 +60,96 @@ export function DatabaseExplorer() {
     setSelectedNode,
     setSearchQuery,
     markSynced,
-  } = useExplorerStore()
+  } = useExplorerStore();
 
-  const { explorerFontSize } = usePreferencesStore()
-  const { openNewConsole, openTableTab } = useEditorStore()
-  const { openConnectionDialog, openDdlDialog, openManageDatabasesDialog } = useWorkspaceStore()
+  const { explorerFontSize } = usePreferencesStore();
+  const { openNewConsole, openTableTab } = useEditorStore();
+  const { openConnectionDialog, openDdlDialog, openManageDatabasesDialog } =
+    useWorkspaceStore();
 
-  const query = searchQuery.trim().toLowerCase()
+  const query = searchQuery.trim().toLowerCase();
 
   const isSelected = (
     type: string,
     connectionId: string,
     database?: string,
     schema?: string,
-    objectName?: string
+    objectName?: string,
   ) =>
     selectedNode?.type === type &&
     selectedNode?.connectionId === connectionId &&
     (database === undefined || selectedNode?.database === database) &&
     (schema === undefined || selectedNode?.schema === schema) &&
-    (objectName === undefined || selectedNode?.objectName === objectName)
+    (objectName === undefined || selectedNode?.objectName === objectName);
 
   const handleToggleDatabase = async (conn: DatabaseConnection, db: DatabaseMetadata) => {
-    const nextExpanded = !expandedIds[db.id]
-    toggleNode(db.id)
+    const nextExpanded = !expandedIds[db.id];
+    toggleNode(db.id);
     if (nextExpanded && conn.isLive && !db.schemasLoaded) {
       try {
-        await loadSchemas(conn.id, db.name)
-        setExpanded(`${db.id}:schemas`, true)
+        await loadSchemas(conn.id, db.name);
+        setExpanded(`${db.id}:schemas`, true);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : `Failed to load schemas for ${db.name}`)
+        toast.error(
+          err instanceof Error ? err.message : `Failed to load schemas for ${db.name}`,
+        );
       }
     }
-  }
+  };
 
   const handleToggleSchema = async (
     conn: DatabaseConnection,
     db: DatabaseMetadata,
-    sch: SchemaMetadata
+    sch: SchemaMetadata,
   ) => {
-    const nextExpanded = !expandedIds[sch.id]
-    toggleNode(sch.id)
+    const nextExpanded = !expandedIds[sch.id];
+    toggleNode(sch.id);
     if (nextExpanded && conn.isLive && !sch.objectsLoaded) {
       try {
-        await loadSchemaObjects(conn.id, db.name, sch.name)
-        setExpanded(`${sch.id}:tables`, true)
+        await loadSchemaObjects(conn.id, db.name, sch.name);
+        setExpanded(`${sch.id}:tables`, true);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : `Failed to load objects for ${sch.name}`)
+        toast.error(
+          err instanceof Error ? err.message : `Failed to load objects for ${sch.name}`,
+        );
       }
     }
-  }
+  };
 
   const handleToggleTable = async (
     conn: DatabaseConnection,
     db: DatabaseMetadata,
     sch: SchemaMetadata,
-    tbl: TableMetadata
+    tbl: TableMetadata,
   ) => {
-    const nextExpanded = !expandedIds[tbl.id]
-    toggleNode(tbl.id)
+    const nextExpanded = !expandedIds[tbl.id];
+    toggleNode(tbl.id);
     if (nextExpanded && conn.isLive && !tbl.columnsLoaded) {
       try {
-        await loadTableColumns(conn.id, db.name, sch.name, tbl.name)
+        await loadTableColumns(conn.id, db.name, sch.name, tbl.name);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : `Failed to load columns for ${tbl.name}`)
+        toast.error(
+          err instanceof Error ? err.message : `Failed to load columns for ${tbl.name}`,
+        );
       }
     }
-  }
+  };
 
   const handleRefreshAll = async () => {
     for (const conn of connections) {
       if (conn.isLive && conn.status === "connected") {
-        await refreshDatabases(conn.id).catch(() => {})
+        await refreshDatabases(conn.id).catch(() => {});
       }
     }
-    markSynced()
-    toast.success("Database explorer synchronized")
-  }
+    markSynced();
+    toast.success("Database explorer synchronized");
+  };
 
   return (
-    <div className="flex h-full flex-col bg-ide-panel text-xs">
+    <div className="bg-ide-panel flex h-full flex-col text-xs">
       {/* Header */}
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-ide-border px-2">
-        <span className="font-medium text-foreground">Database Explorer</span>
+      <div className="border-ide-border flex h-8 shrink-0 items-center justify-between border-b px-2">
+        <span className="text-foreground font-medium">Database Explorer</span>
         <div className="flex items-center gap-0.5">
           <Tooltip>
             <TooltipTrigger
@@ -151,7 +158,7 @@ export function DatabaseExplorer() {
                   variant="ghost"
                   size="icon-xs"
                   onClick={() => openConnectionDialog(null)}
-                  className="size-5 rounded-[3px] text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
                 />
               }
             >
@@ -167,7 +174,7 @@ export function DatabaseExplorer() {
                   variant="ghost"
                   size="icon-xs"
                   onClick={() => openNewConsole()}
-                  className="size-5 rounded-[3px] text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
                 />
               }
             >
@@ -185,7 +192,7 @@ export function DatabaseExplorer() {
                   aria-label="Manage Databases"
                   disabled={!activeConnectionId}
                   onClick={() => openManageDatabasesDialog(activeConnectionId)}
-                  className="size-5 rounded-[3px] text-muted-foreground hover:text-foreground disabled:opacity-35"
+                  className="text-muted-foreground hover:text-foreground size-5 rounded-[3px] disabled:opacity-35"
                 />
               }
             >
@@ -201,7 +208,7 @@ export function DatabaseExplorer() {
                   variant="ghost"
                   size="icon-xs"
                   onClick={() => void handleRefreshAll()}
-                  className="size-5 rounded-[3px] text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
                 />
               }
             >
@@ -218,8 +225,8 @@ export function DatabaseExplorer() {
                   size="icon-xs"
                   onClick={() => setShowSearch((v) => !v)}
                   className={cn(
-                    "size-5 rounded-[3px] text-muted-foreground hover:text-foreground",
-                    showSearch && "bg-ide-selection text-foreground"
+                    "text-muted-foreground hover:text-foreground size-5 rounded-[3px]",
+                    showSearch && "bg-ide-selection text-foreground",
                   )}
                 />
               }
@@ -236,7 +243,7 @@ export function DatabaseExplorer() {
                   variant="ghost"
                   size="icon-xs"
                   onClick={collapseAll}
-                  className="size-5 rounded-[3px] text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
                 />
               }
             >
@@ -249,8 +256,8 @@ export function DatabaseExplorer() {
 
       {/* Optional Search Filter */}
       {showSearch && (
-        <div className="flex items-center gap-1 border-b border-ide-border bg-ide-surface px-2 py-1">
-          <Search className="size-3 shrink-0 text-muted-foreground" />
+        <div className="border-ide-border bg-ide-surface flex items-center gap-1 border-b px-2 py-1">
+          <Search className="text-muted-foreground size-3 shrink-0" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -275,10 +282,12 @@ export function DatabaseExplorer() {
         <div className="py-1" style={{ fontSize: `${explorerFontSize}px` }}>
           {connections.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2.5 px-4 py-12 text-center">
-              <Database className="size-7 text-muted-foreground/60" />
+              <Database className="text-muted-foreground/60 size-7" />
               <div>
-                <div className="text-xs font-medium text-foreground">No database connections</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                <div className="text-foreground text-xs font-medium">
+                  No database connections
+                </div>
+                <div className="text-muted-foreground mt-0.5 text-[11px]">
                   Add your first database connection to get started.
                 </div>
               </div>
@@ -295,20 +304,20 @@ export function DatabaseExplorer() {
           ) : null}
 
           {connections.map((conn) => {
-            const connExpanded = Boolean(expandedIds[conn.id])
-            const hiddenSet = new Set(conn.hiddenDatabases ?? [])
+            const connExpanded = Boolean(expandedIds[conn.id]);
+            const hiddenSet = new Set(conn.hiddenDatabases ?? []);
             const visibleDbs = conn.databases.filter((db) => {
-              if (hiddenSet.has(db.name)) return false
-              if (!query) return true
+              if (hiddenSet.has(db.name)) return false;
+              if (!query) return true;
               return (
                 db.name.toLowerCase().includes(query) ||
                 db.schemas.some(
                   (s) =>
                     s.name.toLowerCase().includes(query) ||
-                    s.tables.some((t) => t.name.toLowerCase().includes(query))
+                    s.tables.some((t) => t.name.toLowerCase().includes(query)),
                 )
-              )
-            })
+              );
+            });
 
             return (
               <div key={conn.id}>
@@ -326,16 +335,18 @@ export function DatabaseExplorer() {
                     selected={isSelected("connection", conn.id)}
                     onToggle={() => toggleNode(conn.id)}
                     onClick={() => {
-                      setSelectedNode({ type: "connection", connectionId: conn.id })
-                      setActiveConnection(conn.id)
+                      setSelectedNode({ type: "connection", connectionId: conn.id });
+                      setActiveConnection(conn.id);
                     }}
                     icon={
                       <div className="relative flex items-center">
                         <EngineIcon engine={conn.engine} />
                         <span
                           className={cn(
-                            "absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-ide-panel",
-                            conn.status === "connected" ? "bg-ide-green" : "bg-muted-foreground"
+                            "ring-ide-panel absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1",
+                            conn.status === "connected"
+                              ? "bg-ide-green"
+                              : "bg-muted-foreground",
                           )}
                         />
                       </div>
@@ -354,7 +365,7 @@ export function DatabaseExplorer() {
                 {connExpanded && (
                   <div>
                     {visibleDbs.length === 0 && (
-                      <div className="flex flex-col items-start gap-1.5 py-2 pl-8 pr-3 text-[11px] text-muted-foreground">
+                      <div className="text-muted-foreground flex flex-col items-start gap-1.5 py-2 pr-3 pl-8 text-[11px]">
                         <span>No databases selected.</span>
                         <Button
                           variant="outline"
@@ -369,8 +380,8 @@ export function DatabaseExplorer() {
                     )}
 
                     {visibleDbs.map((db) => {
-                      const dbExpanded = Boolean(expandedIds[db.id])
-                      const schemasExpanded = Boolean(expandedIds[`${db.id}:schemas`])
+                      const dbExpanded = Boolean(expandedIds[db.id]);
+                      const schemasExpanded = Boolean(expandedIds[`${db.id}:schemas`]);
 
                       return (
                         <div key={db.id}>
@@ -387,7 +398,13 @@ export function DatabaseExplorer() {
                               expanded={dbExpanded}
                               hasChildren
                               loading={db.isLoading}
-                              selected={isSelected("database", conn.id, db.name, undefined, db.name)}
+                              selected={isSelected(
+                                "database",
+                                conn.id,
+                                db.name,
+                                undefined,
+                                db.name,
+                              )}
                               onToggle={() => void handleToggleDatabase(conn, db)}
                               onClick={() => {
                                 setSelectedNode({
@@ -395,8 +412,8 @@ export function DatabaseExplorer() {
                                   connectionId: conn.id,
                                   database: db.name,
                                   objectName: db.name,
-                                })
-                                setActiveConnection(conn.id, db.name)
+                                });
+                                setActiveConnection(conn.id, db.name);
                               }}
                               icon={<DbObjectIcon kind="database" />}
                               label={db.name}
@@ -423,7 +440,9 @@ export function DatabaseExplorer() {
                                   tableRows={tableRows}
                                   expandedIds={expandedIds}
                                   isSelected={isSelected}
-                                  onToggleSchema={() => void handleToggleSchema(conn, db, sch)}
+                                  onToggleSchema={() =>
+                                    void handleToggleSchema(conn, db, sch)
+                                  }
                                   onToggleFolder={(id) => toggleNode(id)}
                                   onToggleTable={(tbl) =>
                                     void handleToggleTable(conn, db, sch, tbl)
@@ -436,11 +455,13 @@ export function DatabaseExplorer() {
                                 />
                               ))}
 
-                              {!db.isLoading && db.schemasLoaded && db.schemas.length === 0 && (
-                                <div className="py-1 pl-10 text-[11px] italic text-muted-foreground">
-                                  No schemas found
-                                </div>
-                              )}
+                              {!db.isLoading &&
+                                db.schemasLoaded &&
+                                db.schemas.length === 0 && (
+                                  <div className="text-muted-foreground py-1 pl-10 text-[11px] italic">
+                                    No schemas found
+                                  </div>
+                                )}
 
                               {/* Extensions folder */}
                               {db.extensions && db.extensions.length > 0 && (
@@ -476,56 +497,66 @@ export function DatabaseExplorer() {
                             </div>
                           )}
                         </div>
-                      )
+                      );
                     })}
 
                     {/* Server Objects */}
                     <TreeRow
                       depth={1}
                       hasChildren={false}
-                      icon={<Server className="size-3.5 shrink-0 text-muted-foreground" />}
+                      icon={
+                        <Server className="text-muted-foreground size-3.5 shrink-0" />
+                      }
                       label="Server Objects"
                       badge={conn.version?.split(" ")[0]}
                     />
                   </div>
                 )}
               </div>
-            )
+            );
           })}
         </div>
       </ScrollArea>
     </div>
-  )
+  );
 }
 
 interface SchemaBranchProps {
-  conn: DatabaseConnection
-  db: DatabaseMetadata
-  schema: SchemaMetadata
-  query: string
-  tableRows: Record<string, unknown[]>
-  expandedIds: Record<string, boolean>
+  conn: DatabaseConnection;
+  db: DatabaseMetadata;
+  schema: SchemaMetadata;
+  query: string;
+  tableRows: Record<string, unknown[]>;
+  expandedIds: Record<string, boolean>;
   isSelected: (
     type: string,
     cid: string,
     database?: string,
     schema?: string,
-    obj?: string
-  ) => boolean
-  onToggleSchema: () => void
-  onToggleFolder: (id: string) => void
-  onToggleTable: (table: TableMetadata) => void
+    obj?: string,
+  ) => boolean;
+  onToggleSchema: () => void;
+  onToggleFolder: (id: string) => void;
+  onToggleTable: (table: TableMetadata) => void;
   onSelect: (node: {
-    type: "schema" | "table" | "view" | "function" | "procedure" | "sequence" | "type" | "column"
-    connectionId: string
-    database?: string
-    schema?: string
-    objectName?: string
-    tableName?: string
-    columnName?: string
-  }) => void
-  onOpenTable: (table: TableMetadata) => void
-  onViewDdl: (title: string, ddl: string) => void
+    type:
+      | "schema"
+      | "table"
+      | "view"
+      | "function"
+      | "procedure"
+      | "sequence"
+      | "type"
+      | "column";
+    connectionId: string;
+    database?: string;
+    schema?: string;
+    objectName?: string;
+    tableName?: string;
+    columnName?: string;
+  }) => void;
+  onOpenTable: (table: TableMetadata) => void;
+  onViewDdl: (title: string, ddl: string) => void;
 }
 
 function SchemaBranch({
@@ -543,25 +574,25 @@ function SchemaBranch({
   onOpenTable,
   onViewDdl,
 }: SchemaBranchProps) {
-  const schemaExpanded = Boolean(expandedIds[schema.id])
-  const tablesFolderId = `${schema.id}:tables`
-  const viewsFolderId = `${schema.id}:views`
-  const functionsFolderId = `${schema.id}:functions`
-  const proceduresFolderId = `${schema.id}:procedures`
-  const sequencesFolderId = `${schema.id}:sequences`
-  const typesFolderId = `${schema.id}:types`
+  const schemaExpanded = Boolean(expandedIds[schema.id]);
+  const tablesFolderId = `${schema.id}:tables`;
+  const viewsFolderId = `${schema.id}:views`;
+  const functionsFolderId = `${schema.id}:functions`;
+  const proceduresFolderId = `${schema.id}:procedures`;
+  const sequencesFolderId = `${schema.id}:sequences`;
+  const typesFolderId = `${schema.id}:types`;
 
   const filteredTables = query
     ? schema.tables.filter(
         (t) =>
           t.name.toLowerCase().includes(query) ||
-          t.columns.some((c) => c.name.toLowerCase().includes(query))
+          t.columns.some((c) => c.name.toLowerCase().includes(query)),
       )
-    : schema.tables
+    : schema.tables;
 
   const filteredViews = query
     ? schema.views.filter((v) => v.name.toLowerCase().includes(query))
-    : schema.views
+    : schema.views;
 
   return (
     <div>
@@ -616,10 +647,10 @@ function SchemaBranch({
           />
           {(expandedIds[tablesFolderId] || Boolean(query)) &&
             filteredTables.map((tbl) => {
-              const tblExpanded = Boolean(expandedIds[tbl.id])
+              const tblExpanded = Boolean(expandedIds[tbl.id]);
               const liveCount = conn.isLive
                 ? tbl.rowCount
-                : (tableRows[`${schema.name}.${tbl.name}`] ?? []).length
+                : (tableRows[`${schema.name}.${tbl.name}`] ?? []).length;
               return (
                 <div key={tbl.id}>
                   <DatabaseContextMenu
@@ -638,7 +669,13 @@ function SchemaBranch({
                       expanded={tblExpanded}
                       hasChildren
                       loading={tbl.isLoading}
-                      selected={isSelected("table", conn.id, db.name, schema.name, tbl.name)}
+                      selected={isSelected(
+                        "table",
+                        conn.id,
+                        db.name,
+                        schema.name,
+                        tbl.name,
+                      )}
                       onToggle={() => onToggleTable(tbl)}
                       onClick={() =>
                         onSelect({
@@ -673,7 +710,13 @@ function SchemaBranch({
                         <TreeRow
                           depth={5}
                           hasChildren={false}
-                          selected={isSelected("column", conn.id, db.name, schema.name, col.name)}
+                          selected={isSelected(
+                            "column",
+                            conn.id,
+                            db.name,
+                            schema.name,
+                            col.name,
+                          )}
                           onClick={() =>
                             onSelect({
                               type: "column",
@@ -687,7 +730,13 @@ function SchemaBranch({
                           }
                           icon={
                             <DbObjectIcon
-                              kind={col.isPrimaryKey ? "pk" : col.isForeignKey ? "fk" : "column"}
+                              kind={
+                                col.isPrimaryKey
+                                  ? "pk"
+                                  : col.isForeignKey
+                                    ? "fk"
+                                    : "column"
+                              }
                             />
                           }
                           label={col.name}
@@ -697,7 +746,7 @@ function SchemaBranch({
                       </DatabaseContextMenu>
                     ))}
                 </div>
-              )
+              );
             })}
 
           {/* Views */}
@@ -707,7 +756,9 @@ function SchemaBranch({
             hasChildren={filteredViews.length > 0}
             onToggle={() => onToggleFolder(viewsFolderId)}
             onClick={() => onToggleFolder(viewsFolderId)}
-            icon={<DbObjectIcon kind="folder" open={Boolean(expandedIds[viewsFolderId])} />}
+            icon={
+              <DbObjectIcon kind="folder" open={Boolean(expandedIds[viewsFolderId])} />
+            }
             label="Views"
             badge={String(filteredViews.length)}
           />
@@ -737,7 +788,9 @@ function SchemaBranch({
                       objectName: v.name,
                     })
                   }
-                  onDoubleClick={() => onViewDdl(`${schema.name}.${v.name} — View`, v.definition)}
+                  onDoubleClick={() =>
+                    onViewDdl(`${schema.name}.${v.name} — View`, v.definition)
+                  }
                   icon={<DbObjectIcon kind="view" />}
                   label={v.name}
                 />
@@ -751,7 +804,12 @@ function SchemaBranch({
             hasChildren={schema.functions.length > 0}
             onToggle={() => onToggleFolder(functionsFolderId)}
             onClick={() => onToggleFolder(functionsFolderId)}
-            icon={<DbObjectIcon kind="folder" open={Boolean(expandedIds[functionsFolderId])} />}
+            icon={
+              <DbObjectIcon
+                kind="folder"
+                open={Boolean(expandedIds[functionsFolderId])}
+              />
+            }
             label="Functions"
             badge={String(schema.functions.length)}
           />
@@ -771,7 +829,13 @@ function SchemaBranch({
                 <TreeRow
                   depth={4}
                   hasChildren={false}
-                  selected={isSelected("function", conn.id, db.name, schema.name, fn.name)}
+                  selected={isSelected(
+                    "function",
+                    conn.id,
+                    db.name,
+                    schema.name,
+                    fn.name,
+                  )}
                   onClick={() =>
                     onSelect({
                       type: "function",
@@ -795,7 +859,12 @@ function SchemaBranch({
             hasChildren={schema.procedures.length > 0}
             onToggle={() => onToggleFolder(proceduresFolderId)}
             onClick={() => onToggleFolder(proceduresFolderId)}
-            icon={<DbObjectIcon kind="folder" open={Boolean(expandedIds[proceduresFolderId])} />}
+            icon={
+              <DbObjectIcon
+                kind="folder"
+                open={Boolean(expandedIds[proceduresFolderId])}
+              />
+            }
             label="Procedures"
             badge={String(schema.procedures.length)}
           />
@@ -818,7 +887,12 @@ function SchemaBranch({
             hasChildren={schema.sequences.length > 0}
             onToggle={() => onToggleFolder(sequencesFolderId)}
             onClick={() => onToggleFolder(sequencesFolderId)}
-            icon={<DbObjectIcon kind="folder" open={Boolean(expandedIds[sequencesFolderId])} />}
+            icon={
+              <DbObjectIcon
+                kind="folder"
+                open={Boolean(expandedIds[sequencesFolderId])}
+              />
+            }
             label="Sequences"
             badge={String(schema.sequences.length)}
           />
@@ -841,7 +915,9 @@ function SchemaBranch({
             hasChildren={schema.types.length > 0}
             onToggle={() => onToggleFolder(typesFolderId)}
             onClick={() => onToggleFolder(typesFolderId)}
-            icon={<DbObjectIcon kind="folder" open={Boolean(expandedIds[typesFolderId])} />}
+            icon={
+              <DbObjectIcon kind="folder" open={Boolean(expandedIds[typesFolderId])} />
+            }
             label="Types"
             badge={String(schema.types.length)}
           />
@@ -860,23 +936,23 @@ function SchemaBranch({
         </div>
       )}
     </div>
-  )
+  );
 }
 
 interface TreeRowProps {
-  depth: number
-  expanded?: boolean
-  hasChildren: boolean
-  loading?: boolean
-  selected?: boolean
-  icon: React.ReactNode
-  label: string
-  badge?: string
-  badgeSlot?: React.ReactNode
-  mono?: boolean
-  onToggle?: () => void
-  onClick?: () => void
-  onDoubleClick?: () => void
+  depth: number;
+  expanded?: boolean;
+  hasChildren: boolean;
+  loading?: boolean;
+  selected?: boolean;
+  icon: React.ReactNode;
+  label: string;
+  badge?: string;
+  badgeSlot?: React.ReactNode;
+  mono?: boolean;
+  onToggle?: () => void;
+  onClick?: () => void;
+  onDoubleClick?: () => void;
 }
 
 function TreeRow({
@@ -897,6 +973,7 @@ function TreeRow({
   return (
     <div
       role="treeitem"
+      tabIndex={0}
       aria-selected={selected}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
@@ -905,23 +982,23 @@ function TreeRow({
         "group flex h-[22px] cursor-pointer items-center justify-between pr-2 text-[12px] transition-colors",
         selected
           ? "bg-ide-selection text-foreground"
-          : "text-foreground/90 hover:bg-ide-hover"
+          : "text-foreground/90 hover:bg-ide-hover",
       )}
     >
       <div className="flex min-w-0 items-center gap-1">
         <button
           type="button"
           onClick={(e) => {
-            e.stopPropagation()
-            onToggle?.()
+            e.stopPropagation();
+            onToggle?.();
           }}
           className={cn(
-            "flex size-3.5 shrink-0 items-center justify-center text-muted-foreground",
-            !hasChildren && "invisible"
+            "text-muted-foreground flex size-3.5 shrink-0 items-center justify-center",
+            !hasChildren && "invisible",
           )}
         >
           {loading ? (
-            <Loader2 className="size-3 animate-spin text-ide-accent" />
+            <Loader2 className="text-ide-accent size-3 animate-spin" />
           ) : expanded ? (
             <ChevronDown className="size-3" />
           ) : (
@@ -934,10 +1011,10 @@ function TreeRow({
       {badgeSlot
         ? badgeSlot
         : badge && (
-            <span className="ml-2 shrink-0 font-mono text-[10px] text-muted-foreground">
+            <span className="text-muted-foreground ml-2 shrink-0 font-mono text-[10px]">
               {badge}
             </span>
           )}
     </div>
-  )
+  );
 }
