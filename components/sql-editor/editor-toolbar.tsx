@@ -101,6 +101,7 @@ export function EditorToolbar({ onExecuteSelected }: EditorToolbarProps) {
                 size="xs"
                 disabled={!isExecuting}
                 onClick={stopExecution}
+                aria-label="Stop Execution"
                 className="h-5.5 rounded-[3px] px-1.5 text-ide-red hover:bg-ide-hover hover:text-ide-red disabled:opacity-35"
               />
             }
@@ -226,6 +227,7 @@ export function EditorToolbar({ onExecuteSelected }: EditorToolbarProps) {
                 variant="ghost"
                 size="icon-xs"
                 disabled={!activeTransactionId}
+                aria-label="Commit Transaction"
                 onClick={async () => {
                   const ok = await commitTransaction()
                   if (ok) toast.success("Transaction committed")
@@ -247,6 +249,7 @@ export function EditorToolbar({ onExecuteSelected }: EditorToolbarProps) {
                 variant="ghost"
                 size="icon-xs"
                 disabled={!activeTransactionId}
+                aria-label="Rollback Transaction"
                 onClick={async () => {
                   const ok = await rollbackTransaction()
                   if (ok) toast.info("Transaction rolled back")

@@ -35,8 +35,8 @@ Global state is stored on `globalThis.__datagripDbStore` (typed `configs`, `pgPo
 - `registerConnectionConfig(config, sessionId)` stores `{ config, sessionId }` under `config.id`.
 - `getConnectionConfig(id, sessionId?)` returns `undefined` if missing; if `sessionId` is supplied and differs from `entry.sessionId`, throws `"Unauthorized: connection does not belong to the active session."`. Routes must pass `sessionId`.
 - `removeConnectionConfig(id, sessionId?)` checks ownership, deletes config, and closes all pools for that connection id.
-- `getPgPool(config, database)`: key `${config.id}::${database}`, `pg.Pool` with `max: 6`, `idleTimeoutMillis: 60_000`, `connectionTimeoutMillis: 8_000`, `statement_timeout: 30_000`. SSL `disable` → `false`, otherwise `{ rejectUnauthorized: sslMode === "verify-full" || sslMode === "verify-ca" }`.
-- `getMysqlPool(config, database?)`: key `${config.id}::${database ?? "__root__"}`, `mysql.createPool` with `connectionLimit: 6`, `connectTimeout: 8_000`, same SSL mapping, `allowPublicKeyRetrieval: config.sslMode === "disable"`. No `multipleStatements` option.
+- `getPgPool(config, database)`: key `${config.id}::${database}`, `pg.Pool` with `max: 6`, `idleTimeoutMillis: 60_000`, `connectionTimeoutMillis: 8_000`, `statement_timeout: 30_000`, `options: "-c timezone=UTC"`. Connects to pinned `resolvedAddress` when present (preserving TLS `servername` for hostnames). Custom type parsers return raw date/timestamp/timestamptz strings to avoid local-timezone conversion. SSL `disable` → `false`, otherwise `{ rejectUnauthorized: sslMode === "verify-full" || sslMode === "verify-ca", servername: config.host }`. Existing pool config is replaced/closed when connection settings change/stale.
+- `getMysqlPool(config, database?)`: key `${config.id}::${database ?? "__root__"}`, `mysql.createPool` with `connectionLimit: 6`, `connectTimeout: 8_000`, same SSL mapping with pinned host/TLS `servername`, `allowPublicKeyRetrieval: config.sslMode === "disable"`, `supportBigNumbers: true`, `bigNumberStrings: true`, `dateStrings: true`, `timezone: "Z"`, `jsonStrings: true`, plus `SET time_zone = '+00:00'` on each new connection. No `multipleStatements` option.
 - `closePoolsForDatabase(connectionId, database)` closes both PG and MySQL pools for that key (used by PG `dropObject` database path).
 - `closePoolsForConnection(connectionId)` closes every pool whose key starts with `${connectionId}::`.
 - `getAdapterForConfig(config)`: `postgresql` → `PostgresAdapter`; `mysql`/`mariadb` → `MysqlAdapter`; otherwise throws `Backend adapter for engine "<engine>" is not configured yet.`
@@ -51,7 +51,7 @@ By convention: use `pool.query`/pool connection via these manager functions; do 
 - `getTables`, `getSchemaObjects`: queries `pg_class`/`pg_namespace` for tables with row estimates/sizes and views/routines/sequences/types; routine/sequence/type details are queried as available in source. JSON parse errors on routine definitions are handled defensively where present.
 - `getColumns`: queries `information_schema`/`pg_attribute` with types, nullability, defaults, PK/FK flags, referenced table/column, comments.
 - `getTableDetails`: returns columns, indexes, constraints, and `foreignKeys: []` (empty — see [`known-gaps.md`](./known-gaps.md)).
-- `executeQuery`: sets `search_path` when schema given, executes, maps rows via `toCellValue` (Date → ISO string, objects → `JSON.stringify`), returns `columns` with PG type OID strings, rows, rowCount, affectedRows, executionTimeMs, statusMessage for commands with zero rows.
+- `executeQuery`: captures/restores `search_path` around execution (does not leak schema on pooled clients), executes, maps rows via `toCellValue` (raw date/timestamp strings from pool parsers; other Date → ISO string, objects → `JSON.stringify`), returns `columns` with PG type OID strings, rows, rowCount, affectedRows, executionTimeMs, statusMessage for commands with zero rows.
 - `createObject`: database `CREATE DATABASE`, schema `CREATE SCHEMA`, table `CREATE TABLE` with quoted columns, types, `NOT NULL`, `PRIMARY KEY`. Uses identifier quoting.
 - `renameObject`: `ALTER DATABASE ... RENAME TO`, schema/table/column variants using quoted identifiers.
 - `dropObject`: schema/table/view/column/database paths. **Database guard**: if `input.kind === "database"` and `input.name === this.config.database`, throws `Cannot drop the active initial/maintenance database "<name>". Connect via another maintenance database (e.g. "postgres") first.` Then `DROP DATABASE ...` with optional `CASCADE`. Database drop also closes pools for that database.
@@ -77,33 +77,35 @@ When extending MySQL support, verify against both MySQL 8.4 and MariaDB 11 fixtu
 
 Global state on `globalThis.__datagripExecStore`: `activeQueries: Map<string, ActiveQueryEntry>`, `transactions: Map<string, ManagedTransaction>`.
 
-`ActiveQueryEntry`: `executionId`, `sessionId`, `connectionId`, `database`, `engine` (`postgresql | mysql | mariadb`), `backendPid?`, `mysqlThreadId?`, `cancelled`, `config`.
+`ActiveQueryEntry`: `executionId`, `sessionId`, `connectionId`, `database`, `engine` (`postgresql | mysql | mariadb`), `backendPid?`, `mysqlThreadId?`, `cancelled`, `cancelRequested`, `config`.
 
 `executeManagedQuery({ config, sessionId, database, schema, sql, executionId?, transactionId?, timeoutMs? })`:
 
-- If `transactionId`: looks up transaction; requires `tx.sessionId === sessionId` and `tx.connectionId === config.id`; runs `runOnPinnedTransaction`. For PostgreSQL in a transaction, optional `SET LOCAL statement_timeout = <ms>`. MySQL transaction path does not apply `max_execution_time`.
-- Non-transaction PostgreSQL: acquires pool client, reads `pg_backend_pid()` into `backendPid`, registers in `activeQueries`, applies `${Math.floor(timeoutMs)}` via `SET LOCAL statement_timeout` and `SET statement_timeout` (numeric interpolation, only if `timeoutMs >= 500`), sets `search_path` with `quotePgIdent(schema)`, runs SQL, maps results. On catch, if entry marked `cancelled`, throws `"Query cancelled by user."`. `finally` deletes active entry and releases client.
-- Non-transaction MySQL/MariaDB: gets pool connection, captures `conn.threadId`, registers `activeQueries`, applies `SET SESSION max_execution_time = ${Math.floor(timeoutMs)}` **only when `config.engine === "mysql"`** (MariaDB does not use `max_execution_time`), runs `conn.query(sql)`, maps array results or OK packet. Same cancel catch and release behavior.
+- If `transactionId`: looks up transaction; requires `tx.sessionId === sessionId` and `tx.connectionId === config.id`; runs on the pinned transaction client/connection (`runOnPinnedTransaction`). PostgreSQL transaction path captures the base `statement_timeout` from the pinned client and applies request timeout transaction-locally via `set_config('statement_timeout', <ms>, true)` (effective timeout = request timeout or captured base), then resets per statement so previous request timeouts do not leak to the next statement. MySQL/MariaDB transaction path captures base `max_execution_time`/`max_statement_time`, sets request timeout, restores captured base after statement. Activity resets the transaction idle timer.
+- Non-transaction PostgreSQL: acquires pool client, captures backend PID and original `statement_timeout`/`search_path`, registers in `activeQueries`, applies validated `Math.floor(timeoutMs)` (`>= 500`) and schema (`search_path` quoted), runs SQL, then restores original settings in `finally` on the same client. On connection-loss errors the client is destroyed rather than returned to the pool. On error, if entry is `cancelled` or `cancelRequested` with a user-cancellation-shaped error (`SQLSTATE 57014` user request, not statement timeout), marks `cancelled` and throws `"Query cancelled by user."`; statement timeout remains a timeout error. `finally` deletes active entry and releases/destroys client.
+- Non-transaction MySQL/MariaDB: gets pool connection, captures `conn.threadId` and original timeout session variable, registers `activeQueries`, applies request timeout (`max_execution_time` milliseconds for MySQL; `max_statement_time` seconds with 3 decimals for MariaDB), runs `conn.query(sql)`, restores original session setting, maps array results or OK packet. Same cancel mapping (`ER_QUERY_INTERRUPTED`/errno 1317) and destroy-on-connection-loss (`errno 1927`, killed/lost patterns) behavior.
 - Unsupported engines throw.
 
 `cancelActiveQuery(executionId, sessionId)`:
 
 - Missing entry → `{ ok: false, message: "Query already completed or not found." }`.
 - Wrong session → throws `"Unauthorized: cannot cancel another session's query."`.
-- Marks `entry.cancelled = true` **before** issuing backend cancel.
-- PostgreSQL with `backendPid`: `pool.query("SELECT pg_cancel_backend($1)", [pid])` → `{ ok: true, message: "Cancelled PostgreSQL backend PID <pid>" }`.
-- MySQL/MariaDB with `mysqlThreadId`: `pool.query("KILL QUERY ?", [threadId])` → `{ ok: true, message: "Cancelled MySQL thread <id>" }`.
+- Marks `entry.cancelled = true` and `cancelRequested = true` **before** issuing backend cancel.
+- PostgreSQL with `backendPid`: `pool.query("SELECT pg_cancel_backend($1)", [pid])`; accepted boolean true → `{ ok: true, message: "Cancelled PostgreSQL backend PID <pid>" }`; false/unavailable → `{ ok: false, message: ... }` honestly. If an accepted cancel races with completion cleanup (entry already removed but marked `cancelled`), still reports accepted success to the caller.
+- MySQL/MariaDB with `mysqlThreadId`: `pool.query("KILL QUERY ?", [threadId])`; accepted reply → `{ ok: true, message: "Cancelled MySQL thread <id>" }`; failures return `{ ok: false, message: "Failed to cancel query: ..." }`.
 - If no backend id: `{ ok: false, message: "Backend process ID unavailable for cancellation." }`.
+- Unknown/rejected thread/backend cancel searches return truthful failure rather than false success.
 
 Transactions:
 
 - `beginManagedTransaction({ config, sessionId, database, schema })`: id `tx-<crypto.randomUUID()>`.
-  - PostgreSQL: acquires pool client, optionally `SET search_path TO <quoted schema>, public;`, `BEGIN;`; timer at 10 minutes calls `rollbackManagedTransaction`.
-  - MySQL/MariaDB: acquires pool connection, `beginTransaction()`; same 10-minute timer.
-  - Stored in `transactions` with `status: "active"`, `createdAt`, and `pgClient`/`mysqlConn`.
-- `commitManagedTransaction(txId, sessionId)`: requires active tx and matching `sessionId` (`"Unauthorized transaction access."`); clears timer, commits and releases client/connection, sets status committed, deletes from map in `finally`.
+  - PostgreSQL: acquires pool client, captures original `search_path`/base `statement_timeout`, optionally applies quoted schema `search_path`, `BEGIN;`; cleanup timer at `TRANSACTION_MAX_IDLE_MS` (10 minutes) is `unref`ed, calls rollback, and is reset on transaction activity.
+  - MySQL/MariaDB: acquires pool connection, `beginTransaction()`; same 10-minute unref'ed timer/reset.
+  - Stored in `transactions` with `status: "active"`, `createdAt`, base timeout/schema state, and `pgClient`/`mysqlConn`.
+- `commitManagedTransaction(txId, sessionId)`: requires active tx and matching `sessionId` (`"Unauthorized transaction access."`); clears timer, commits and releases client/connection. For PostgreSQL, `COMMIT` on an aborted transaction returns command `ROLLBACK`; this is detected and reported as a failure (`aborted`) rather than committed. Deletes from map in `finally`.
 - `rollbackManagedTransaction(txId, sessionId)`: same ownership check; rolls back, releases, sets status rolled_back, deletes.
-- Pinned connections are never released until commit/rollback/cleanup; do not return a pool client without going through these functions.
+- `rollbackTransactionsForConnection(connectionId, sessionId)` rolls back all active transactions owned by that session/connection (used on disconnect).
+- Connection-loss errors destroy and remove the transaction/client; subsequent commit reports no active transaction. Pinned connections are never released until commit/rollback/cleanup; do not return a pool client without going through these functions.
 
 ## Explain Parsing — `lib/database/explain-parser.ts`
 
@@ -113,11 +115,11 @@ Transactions:
 
 | Concern | PostgreSQL | MySQL | MariaDB |
 | --- | --- | --- | --- |
-| Driver option | `pg` Pool `statement_timeout` | `mysql2` pool, `allowPublicKeyRetrieval` on disable SSL | Same pool as MySQL |
+| Driver option | `pg` Pool `statement_timeout` + `timezone=UTC` + raw date/timestamp parsers | `mysql2` pool, `allowPublicKeyRetrieval` on disable SSL, big numbers/date/json strings, UTC `time_zone` | Same pool as MySQL |
 | Identifier quote | `"name"` | `` `name` `` | `` `name` `` |
 | Placeholder | `$1, $2, ...` | `?` | `?` |
 | Schema selection | `SET search_path TO <schema>, public;` (quoted) | No `search_path`; database-qualified names | Same as MySQL |
-| Query timeout | `SET [LOCAL] statement_timeout = <n>` | `SET SESSION max_execution_time = <n>` (numeric ms) | Not applied in execution-manager |
+| Query timeout | `statement_timeout` restored per client; transaction path uses transaction-local `set_config(..., true)` from captured base | `SET SESSION max_execution_time = <n>` (numeric ms), captured/restored | `SET SESSION max_statement_time = <seconds, 3 decimals>`, captured/restored |
 | Cancel | `pg_cancel_backend($1)` | `KILL QUERY ?` | `KILL QUERY ?` |
 | EXPLAIN wrapper | `EXPLAIN (FORMAT JSON)` / `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` | `EXPLAIN FORMAT=JSON` / `EXPLAIN ANALYZE` | Same as MySQL |
 | Multi-statement | standard `pg` query can contain multiple statements in some paths | not enabled (`multipleStatements` off) | same as MySQL |

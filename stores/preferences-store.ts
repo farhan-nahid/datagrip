@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
+import { safeLocalStorage } from "@/lib/safe-storage"
 import type { AppTheme } from "@/constants/themes"
 
 export const FONT_SIZE_OPTIONS = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24] as const
@@ -105,7 +106,7 @@ export const usePreferencesStore = create<PreferencesState>()(
     {
       name: "datagrip-preferences",
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       migrate: (persisted) => {
         if (!persisted || typeof persisted !== "object") {
           return DEFAULT_PREFERENCES

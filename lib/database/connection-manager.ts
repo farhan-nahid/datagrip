@@ -1,4 +1,4 @@
-import { Pool as PgPool } from "pg"
+import { Pool as PgPool, types as pgTypes } from "pg"
 import mysql from "mysql2/promise"
 import type {
   DatabaseAdapter,
@@ -66,13 +66,18 @@ export function getPgPool(config: ServerConnectionConfig, database: string): PgP
   const existing = store.pgPools.get(key)
   if (existing) return existing
 
+  const host = config.resolvedAddress ?? config.host
+  const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[")
   const ssl =
     config.sslMode === "disable"
       ? false
-      : { rejectUnauthorized: config.sslMode === "verify-full" || config.sslMode === "verify-ca" }
+      : {
+          rejectUnauthorized: config.sslMode === "verify-full" || config.sslMode === "verify-ca",
+          ...(!hostIsIp ? { servername: config.host } : {}),
+        }
 
   const pool = new PgPool({
-    host: config.host,
+    host,
     port: config.port,
     database,
     user: config.username,
@@ -82,6 +87,17 @@ export function getPgPool(config: ServerConnectionConfig, database: string): PgP
     idleTimeoutMillis: 60_000,
     connectionTimeoutMillis: 8_000,
     statement_timeout: 30_000,
+    options: "-c timezone=UTC",
+    // Return date/timestamp values as stored by PostgreSQL instead of letting
+    // node-postgres coerce them through the process-local timezone.
+    types: {
+      getTypeParser(oid: number, format?: "text" | "binary") {
+        if (oid === 1082 || oid === 1114 || oid === 1184) {
+          return (value: string) => value
+        }
+        return pgTypes.getTypeParser(oid, format)
+      },
+    },
   })
 
   store.pgPools.set(key, pool)
@@ -93,13 +109,18 @@ export function getMysqlPool(config: ServerConnectionConfig, database?: string):
   const existing = store.mysqlPools.get(key)
   if (existing) return existing
 
+  const host = config.resolvedAddress ?? config.host
+  const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[")
   const ssl =
     config.sslMode === "disable"
       ? undefined
-      : { rejectUnauthorized: config.sslMode === "verify-full" || config.sslMode === "verify-ca" }
+      : {
+          rejectUnauthorized: config.sslMode === "verify-full" || config.sslMode === "verify-ca",
+          ...(!hostIsIp ? { servername: config.host } : {}),
+        }
 
   const pool = mysql.createPool({
-    host: config.host,
+    host,
     port: config.port,
     database: database || undefined,
     user: config.username,
@@ -108,6 +129,14 @@ export function getMysqlPool(config: ServerConnectionConfig, database?: string):
     allowPublicKeyRetrieval: config.sslMode === "disable",
     connectionLimit: 6,
     connectTimeout: 8_000,
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+    timezone: "Z",
+    dateStrings: true,
+    jsonStrings: true,
+  })
+  pool.pool.on("connection", (connection) => {
+    connection.query("SET time_zone = '+00:00'")
   })
 
   store.mysqlPools.set(key, pool)

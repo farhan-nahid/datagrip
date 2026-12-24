@@ -24,6 +24,9 @@ export interface ServerConnectionConfig {
   password?: string
   sslMode: SslMode
   connectionUrl?: string
+  /** Validated, pinned address chosen by resolveAndValidateHost(). */
+  resolvedAddress?: string
+  resolvedFamily?: 4 | 6
 }
 
 export interface DatabaseInfo {

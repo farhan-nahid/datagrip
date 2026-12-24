@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query"
 import {
   AlertCircle,
   Database,
+  KeyRound,
   Loader2,
   RefreshCw,
   Search,
@@ -28,7 +29,7 @@ import { useWorkspaceStore } from "@/stores/workspace-store"
 
 export function ManageDatabasesDialog() {
   const { manageDatabasesDialog, closeManageDatabasesDialog } = useWorkspaceStore()
-  const { connections, fetchAvailableDatabases, applySelectedDatabases } =
+  const { connections, fetchAvailableDatabases, applySelectedDatabases, toggleConnectionStatus } =
     useConnectionStore()
 
   const conn = connections.find((c) => c.id === manageDatabasesDialog.connectionId)
@@ -172,9 +173,23 @@ export function ManageDatabasesDialog() {
         {/* Database Checklist */}
         <ScrollArea className="h-64 rounded-[3px] border border-ide-border bg-ide-surface">
           {conn?.status !== "connected" ? (
-            <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground">
+            <div className="flex h-full flex-col items-center justify-center gap-2.5 p-6 text-center text-muted-foreground">
               <AlertCircle className="size-5 text-ide-amber" />
               <p>Connect to &ldquo;{conn?.name}&rdquo; first to discover server databases.</p>
+              {conn && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    closeManageDatabasesDialog()
+                    void toggleConnectionStatus(conn.id)
+                  }}
+                  className="h-7 gap-1.5 rounded-[3px]"
+                >
+                  <KeyRound className="size-3.5" />
+                  Connect &amp; Discover
+                </Button>
+              )}
             </div>
           ) : isLoading ? (
             <div className="flex h-full items-center justify-center gap-2 text-muted-foreground">

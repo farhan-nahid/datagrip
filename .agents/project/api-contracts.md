@@ -6,15 +6,16 @@ All application APIs live under `app/api/db/`. Route handlers run in Node runtim
 
 Every route handler follows this order:
 
-1. `verifyCsrfOrigin(request)` — if both `Origin` and `Host` headers are present, `new URL(origin).host` must equal `Host`. Invalid or mismatched origin throws.
-2. `getOrCreateSessionId()` — reads cookie `datagrip_session`; valid if length ≥ 16; otherwise generates `crypto.randomUUID()`. A new session ID is only attached to a response by `attachSessionCookie()` in the connections route; other routes rely on the cookie already existing or will not persist a new one. New session cookies are `httpOnly`, `sameSite: strict`, `path: /`, `secure` in production.
-3. `parseJsonWithLimit(request)` — caps body at 2 MB (`Content-Length` check plus `text.length` check) before `JSON.parse`.
-4. Zod validation with the schemas in `lib/database/api-security.ts` (or route-local schemas).
-5. Connection lookup with `getConnectionConfig(connectionId, sessionId)`; cross-session access throws.
-6. Domain operation; errors are returned through `sanitizeDbError(error)` which redacts URL credentials (`postgresql://***:***@`) and `password=...` values.
-7. Most errors return HTTP 400. Missing/inactive connection returns 404 on discover, objects, query, transaction begin, grid-edit. `DELETE /api/db/connections` returns 403 on errors.
+1. `verifyCsrfOrigin(request)` — requires a valid `Host` and a valid non-`null` same-scheme/same-host `Origin` on every mutation request. Rejects missing/malformed/credentialed/path-bearing/wildcard origins, cross-origin/cross-scheme, `Sec-Fetch-Site` other than `same-origin`/`none`, and invalid/missing Host.
+2. `getOrCreateSessionId()` — validates cookie `datagrip_session` against `/^[A-Za-z0-9._-]{16,128}$/`; otherwise generates `crypto.randomUUID()`. A new session ID is only attached to a response by `attachSessionCookie()` in the connections route; other routes rely on the cookie already existing or will not persist a new one. New session cookies are `httpOnly`, `sameSite: strict`, `path: /`, `secure` in production.
+3. `assertSupportedDeploymentTopology()` — fails closed with `"Unsupported deployment topology..."` (HTTP 503) when `DATAGRIP_DEPLOYMENT_MODE` is not `single`/`single-instance` (unset defaults to single).
+4. `parseJsonWithLimit(request)` — validates `Content-Length` when present, enforces 2 MB UTF-8 byte cap before parsing, rejects empty bodies, and maps malformed JSON to `"Invalid JSON request body."`.
+5. Zod validation with bounded schemas in `lib/database/api-security.ts` (or route-local schemas).
+6. Connection lookup with `getConnectionConfig(connectionId, sessionId)`; cross-session access throws `"Unauthorized..."`.
+7. Domain operation; errors are returned through `sanitizeDbError(error)` which redacts URL credentials (`postgresql://***:***@`) and `password=...` values.
+8. Error status mapping via `getApiErrorStatus`: unsupported deployment topology → 503; unauthorized → 403; stale/modified-by-another-session → 409; not active/not found → 404; otherwise 400. Grid-edit uses `GridEditError.status` where specified. `DELETE /api/db/connections` returns 403 on errors.
 
-There is no auth layer beyond the session cookie; this is a local/single-user IDE. Do not expose it on untrusted networks without adding authentication. `validateHostPolicy` blocks metadata IPs/hostnames and (in production, unless `ALLOW_ANY_DB_HOST=true`) allows only `localhost`, `127.0.0.1`, `::1`, and hosts from `ALLOWED_DB_HOSTS`. It does **not** resolve DNS or inspect IPv6 private ranges.
+There is no auth layer beyond the anonymous session cookie; this is a local/single-user IDE. Do not expose it on untrusted networks without authentication. Host connections use `resolveAndValidateHost` (`lib/database/host-policy.ts`) before adapter use: literal IPs and every DNS answer are classified and validated, mixed public/private answers rejected, metadata endpoints always blocked, private/loopback ranges blocked unless explicitly allowlisted, and one validated address/family is pinned into the config for the pool connection. In production (`NODE_ENV=production`), public hosts are allowed only when listed in `ALLOWED_DB_HOSTS` unless `ALLOW_ANY_DB_HOST=true`. Horizontal scaling is unsupported: configs/pools/queries/transactions are process-local.
 
 ## `POST /api/db/connections` — `app/api/db/connections/route.ts`
 
@@ -42,7 +43,7 @@ Behavior:
 
 - `disconnect`: removes the server config and pools for the session, returns `{ ok: true }`.
 - Otherwise: `resolveConfigWithUrl` merges `connectionUrl` (protocol map `postgres`/`postgresql`→`postgresql`, `mysql`→`mysql`, `mariadb`→`mariadb`; explicit config fields take precedence; defaults port 5432/3306 and database `postgres`). Blank password falls back to a previously registered config password for the same id/session.
-- `validateHostPolicy(merged.host)`, then `getAdapterForConfig` (throws for unsupported engines), then `adapter.testConnection()`.
+- `resolveAndValidateHost(merged.host)` validates and resolves via DNS, returning `pinnedAddress`/`pinnedFamily`; merged config carries `resolvedAddress`/`resolvedFamily` into the connection manager. Then `getAdapterForConfig` (throws for unsupported engines) and `adapter.testConnection()`.
 - `test`: returns `{ ok: true, version, latencyMs }` without registering.
 - `connect`: `registerConnectionConfig(merged, sessionId)` and returns `{ ok: true, version, latencyMs, initialDatabase: { name, owner, encoding, allowConnect: true, isTemplate: false } }`.
 - Attaches the session cookie when the request created a new session.
@@ -119,8 +120,9 @@ Returns `{ ok: true, result: BackendQueryResult }`. `result` has `columns: { nam
 Local schema: `{ executionId: string 1..128 }`. Returns the direct result of `cancelActiveQuery(executionId, sessionId)`:
 
 - `{ ok: true, message: "Cancelled PostgreSQL backend PID <pid>" }` or `"Cancelled MySQL thread <id>"`.
-- `{ ok: false, message: "Query already completed or not found." }` or `"Backend process ID unavailable for cancellation."` — still HTTP 200.
-- Cross-session cancel throws and returns HTTP 400 `{ ok: false, error }` (`"Unauthorized: cannot cancel another session's query."`).
+- `{ ok: false, message: "Query already completed or not found." }`, `"Backend process ID unavailable for cancellation."`, `"PostgreSQL did not accept cancellation for backend PID <pid> (query may have already completed)."` or `"Failed to cancel query: ..."` — still HTTP 200 for these normal cancellation outcomes.
+- Cross-session cancel throws and returns `getApiErrorStatus` (403) `{ ok: false, error }` (`"Unauthorized: cannot cancel another session's query."`).
+- Cancellation is truthful: if backend cancel was accepted, the entry is marked `cancelled` and success is reported consistently even if query cleanup races. A query is mapped to `"Query cancelled by user."` only for explicit user cancellation; PostgreSQL `statement_timeout` SQLSTATE 57014 remains a timeout, not user cancel.
 
 The client `stopExecution` always aborts its request first, then calls this endpoint. Preserve confirmation/UX intent before calling cancel proactively.
 
@@ -132,7 +134,7 @@ Local schema discriminated on `action`:
 - `commit`: `{ action: "commit", transactionId }` → `{ ok: true, status: "committed" }`.
 - `rollback`: `{ action: "rollback", transactionId }` → `{ ok: true, status: "rolled_back" }`.
 
-Commit/rollback verify `tx.sessionId === sessionId` and reject missing/inactive transactions. Transactions auto-rollback after 10 minutes via a server timer.
+Commit/rollback verify `tx.sessionId === sessionId` (403 on cross-session) and reject missing/inactive transactions (404). PostgreSQL `COMMIT` of an aborted transaction returns command `ROLLBACK` and is surfaced as a failure, not `"committed"`. Transactions auto-rollback after 10 minutes idle via a server timer (`unref`ed); any transaction activity resets the timer. Disconnecting a connection rolls back its transactions. Connection-loss errors destroy the pinned client/connection and remove the transaction. Pinned clients are never released while a transaction is open.
 
 ## `POST /api/db/grid-edit` — `app/api/db/grid-edit/route.ts`
 
@@ -145,27 +147,30 @@ Request schema:
   "schema": "string",
   "table": "string",
   "operations": [
-    { "type": "update", "pkValues": { "col": "string|number|boolean|null" }, "changes": { "col": "..." } },
+    { "type": "update", "pkValues": { "col": "string|number|boolean|null" }, "changes": { "col": "..." }, "expectedValues": { "col": "..." } },
     { "type": "insert", "values": { "col": "..." } },
-    { "type": "delete", "pkValues": { "col": "..." } }
+    { "type": "delete", "pkValues": { "col": "..." }, "expectedValues": { "col": "..." } }
   ]
 }
 ```
 
+`expectedValues` is optional for update/delete (browser `DataGrid` sends it for changed columns and all row columns on delete). Cell values allow finite number, string, boolean, or null.
+
 Rules enforced server-side:
 
-- 1–500 operations.
-- Loads live columns via `adapter.getColumns(database, schema, table)`; returns 404 if table has no columns.
-- If any operation is `update` or `delete` and the table has no primary-key column, returns 400 `"Table ... has no primary key. Updates and deletes require a primary key."`.
-- Column names in operations must be present in live columns (unknown columns ignored/filtered); values are parameterized (`$n` for PG, `?` for MySQL); identifiers quoted via `quotePgIdent`/`quoteMysqlIdent`; PK values form the `WHERE` clause.
-- All operations run inside a transaction (`BEGIN`/`ROLLBACK` on error, `COMMIT` on success) using a pool client/pool connection.
-- Success: `{ ok: true, appliedCount }`.
+- 1–500 operations; table/columns loaded via `adapter.getColumns(database, schema, table)` (404 if no columns).
+- Update/delete require a primary key; composite PKs are supported. If table has no PK, returns 400 `"Table ... has no primary key. Updates and deletes require a primary key."`.
+- Every operation is validated and SQL built before opening the transaction, so invalid batches execute nothing. Invalid columns in `values`/`changes`/`pkValues`/`expectedValues` are explicitly rejected (400) listing invalid and known columns; `pkValues` may only contain PK columns and must include every PK with non-null values (composite keys fully covered). Empty changes/values are rejected.
+- Values are parameterized (`$n` for PG; `?` for MySQL, `CAST(? AS JSON)` for MySQL `json` columns only — not MariaDB); identifiers quoted via `quotePgIdent`/`quoteMysqlIdent`. Value coercion handles NULL, JSON/JSONB, dates/timestamps (normalizes ISO `T` forms), decimals, booleans (MySQL tinyint/bit), and binary (`0x...`/`\x...` hex → bytes). PG null-safe expectations use `IS NOT DISTINCT FROM`; MySQL uses `<=>`.
+- All operations execute atomically in one transaction on a pinned client/connection; rollback on any error. Updates/deletes matching 0 rows return HTTP 409 (`"Row is stale or was modified/deleted by another session (... matched 0 rows). Batch rolled back."`); >1 rows or inserts not affecting exactly 1 row fail and roll back. Connection is destroyed rather than pooled after failure.
+- Success: `{ ok: true, appliedCount, affectedRows, results: [{ index, type, affectedRows }] }`.
+- Errors: 400 validation/DB errors, 403 cross-session, 404 missing connection/table, 409 stale. Sanitized via `sanitizeDbError`.
 
-The client sends staged operations from `DataGrid`, then re-runs the original query. Import uses this same endpoint with up to 500 insert operations.
+The client sends staged operations from `DataGrid`, then re-runs the original query. Import uses this same endpoint with up to 500 insert operations. The UI re-locates rows by PK after re-query because PostgreSQL heap order may change.
 
 ## Error Handling and Client Expectations
 
 - Client helpers generally check `res.ok` and `data.ok`, showing `data.error` through `toast.error` or store message arrays.
 - Preserve `{ ok: false, error }` shape and sanitized messages. Do not return raw driver errors.
-- Do not return HTTP 200 with a fabricated success for mutating operations. `cancelActiveQuery` is the only endpoint returning `ok: false` with HTTP 200 on a normal outcome.
+- Do not return HTTP 200 with a fabricated success for mutating operations. `cancelActiveQuery` is the only endpoint returning `ok: false` with HTTP 200 on normal cancellation outcomes (already completed, unavailable backend ID, rejected cancel).
 - When adding a route or action: extend Zod schemas with explicit bounds, reuse `verifyCsrfOrigin`/`getOrCreateSessionId`/`parseJsonWithLimit`/`sanitizeDbError`/session-checked connection lookup, and update this document plus [`database-safety.md`](./database-safety.md).

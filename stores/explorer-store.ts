@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
+import { safeLocalStorage } from "@/lib/safe-storage"
 import type { SelectedTreeNode } from "@/types/database"
 
 interface ExplorerState {
@@ -54,7 +55,7 @@ export const useExplorerStore = create<ExplorerState>()(
     {
       name: "datagrip-explorer",
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         expandedIds: state.expandedIds,
         selectedNode: state.selectedNode,

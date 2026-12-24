@@ -317,6 +317,7 @@ export function TopNavbar() {
                 size="icon-sm"
                 disabled={!isExecuting}
                 onClick={stopExecution}
+                aria-label="Stop Execution"
                 className="h-6 w-7 rounded-[3px] text-ide-red hover:bg-ide-hover hover:text-ide-red disabled:opacity-35"
               />
             }
@@ -354,6 +355,7 @@ export function TopNavbar() {
                   variant="ghost"
                   size="icon-sm"
                   disabled={!activeTransactionId}
+                  aria-label="Commit Transaction"
                   onClick={async () => {
                     const ok = await commitTransaction()
                     if (ok) toast.success("Transaction committed")
@@ -375,6 +377,7 @@ export function TopNavbar() {
                   variant="ghost"
                   size="icon-sm"
                   disabled={!activeTransactionId}
+                  aria-label="Rollback Transaction"
                   onClick={async () => {
                     const ok = await rollbackTransaction()
                     if (ok) toast.info("Transaction rolled back")

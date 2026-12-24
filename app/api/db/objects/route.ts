@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import {
+  getApiErrorStatus,
   getOrCreateSessionId,
   objectsRequestSchema,
   parseJsonWithLimit,
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: sanitizeDbError(error) },
-      { status: 400 }
+      { status: getApiErrorStatus(error) }
     )
   }
 }

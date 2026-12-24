@@ -166,8 +166,9 @@ export function TableDesignerDialog() {
         <div className="space-y-3">
           <div className="flex items-end gap-3">
             <div className="flex-1 space-y-1">
-              <Label className="text-[11px]">Table Name</Label>
+              <Label htmlFor="table-designer-name" className="text-[11px]">Table Name</Label>
               <Input
+                id="table-designer-name"
                 value={tableName}
                 onChange={(e) => setTableName(e.target.value)}
                 className="h-7 rounded-[3px] bg-ide-surface font-mono text-xs"

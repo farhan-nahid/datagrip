@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import {
+  getApiErrorStatus,
   getOrCreateSessionId,
   parseJsonWithLimit,
   sanitizeDbError,
@@ -19,11 +20,14 @@ export async function POST(request: Request) {
     const raw = await parseJsonWithLimit(request)
     const parsed = cancelSchema.parse(raw)
     const res = await cancelActiveQuery(parsed.executionId, sessionId)
-    return NextResponse.json(res)
+    return NextResponse.json({
+      ...res,
+      message: res.ok ? res.message : sanitizeDbError(res.message),
+    })
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: sanitizeDbError(error) },
-      { status: 400 }
+      { status: getApiErrorStatus(error) }
     )
   }
 }

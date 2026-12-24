@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { DatabaseContextMenu } from "@/components/database-explorer/context-menu/database-context-menu"
+import { DatabaseSelectorPopover } from "@/components/database-explorer/database-selector-popover"
 import { DbObjectIcon, EngineIcon } from "@/components/shared/db-icon"
 import { cn } from "@/lib/utils"
 import { useConnectionStore } from "@/stores/connection-store"
@@ -340,10 +341,12 @@ export function DatabaseExplorer() {
                       </div>
                     }
                     label={conn.name}
-                    badge={
-                      conn.databases.length > 0
-                        ? `${visibleDbs.length} of ${conn.databases.length}`
-                        : "offline"
+                    badgeSlot={
+                      <DatabaseSelectorPopover
+                        connection={conn}
+                        visibleCount={visibleDbs.length}
+                        totalCount={conn.totalDatabasesCount ?? conn.databases.length}
+                      />
                     }
                   />
                 </DatabaseContextMenu>
@@ -869,6 +872,7 @@ interface TreeRowProps {
   icon: React.ReactNode
   label: string
   badge?: string
+  badgeSlot?: React.ReactNode
   mono?: boolean
   onToggle?: () => void
   onClick?: () => void
@@ -884,6 +888,7 @@ function TreeRow({
   icon,
   label,
   badge,
+  badgeSlot,
   mono,
   onToggle,
   onClick,
@@ -926,11 +931,13 @@ function TreeRow({
         {icon}
         <span className={cn("truncate", mono && "font-mono text-[11px]")}>{label}</span>
       </div>
-      {badge && (
-        <span className="ml-2 shrink-0 font-mono text-[10px] text-muted-foreground">
-          {badge}
-        </span>
-      )}
+      {badgeSlot
+        ? badgeSlot
+        : badge && (
+            <span className="ml-2 shrink-0 font-mono text-[10px] text-muted-foreground">
+              {badge}
+            </span>
+          )}
     </div>
   )
 }

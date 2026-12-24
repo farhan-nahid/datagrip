@@ -26,8 +26,15 @@ import type {
 function toCellValue(val: unknown): CellValue {
   if (val === null || val === undefined) return null
   if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") return val
+  if (typeof val === "bigint") return val.toString()
+  if (Buffer.isBuffer(val)) return `0x${val.toString("hex")}`
+  if (val instanceof Uint8Array) return `0x${Buffer.from(val).toString("hex")}`
   if (val instanceof Date) return val.toISOString()
-  return JSON.stringify(val)
+  try {
+    return JSON.stringify(val)
+  } catch {
+    return String(val)
+  }
 }
 
 export class MysqlAdapter implements DatabaseAdapter {

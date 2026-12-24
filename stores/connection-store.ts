@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
+import { safeLocalStorage } from "@/lib/safe-storage"
 import { useWorkspaceStore } from "@/stores/workspace-store"
 import type {
   DatabaseInfo,
@@ -338,7 +339,13 @@ export const useConnectionStore = create<ConnectionState>()(
         if (!res.ok || !data.ok) {
           throw new Error(data.error || "Failed to discover databases")
         }
-        return data.databases ?? []
+        const list = data.databases ?? []
+        set((state) => ({
+          connections: state.connections.map((c) =>
+            c.id === connectionId ? { ...c, totalDatabasesCount: list.length } : c
+          ),
+        }))
+        return list
       },
 
       applySelectedDatabases: (connectionId, selectedNames, availableList = []) => {
@@ -1026,7 +1033,7 @@ export const useConnectionStore = create<ConnectionState>()(
     {
       name: "datagrip-connections",
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         // Never store plaintext passwords in localStorage
         connections: state.connections.map((c) => {

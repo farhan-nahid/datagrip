@@ -33,6 +33,7 @@ export interface DatabaseConnection {
   requiresPassword?: boolean
   includeTemplates?: boolean
   selectedDatabases?: string[]
+  totalDatabasesCount?: number
   hiddenDatabases?: string[]
   introspectionLevel?: IntrospectionLevel
   databases: DatabaseMetadata[]

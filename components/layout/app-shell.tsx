@@ -47,6 +47,31 @@ export function AppShell() {
 
   const { openNewConsole, saveActiveTab } = useEditorStore()
 
+  const horizontalDefaultLayout = React.useMemo<Record<string, number>>(() => {
+    const layout: Record<string, number> = {}
+    let used = 0
+    if (showExplorer) {
+      layout.explorer = explorerWidthPct
+      used += explorerWidthPct
+    }
+    if (rightToolWindow) {
+      layout["right-tool"] = rightPanelWidthPct
+      used += rightPanelWidthPct
+    }
+    layout["center-workspace"] = Math.max(1, 100 - used)
+    return layout
+  }, [showExplorer, explorerWidthPct, rightToolWindow, rightPanelWidthPct])
+
+  const verticalDefaultLayout = React.useMemo<Record<string, number>>(() => {
+    const layout: Record<string, number> = {
+      "sql-editor": showResultsPanel ? editorHeightPct : 100,
+    }
+    if (showResultsPanel) {
+      layout["results-panel"] = Math.max(1, 100 - editorHeightPct)
+    }
+    return layout
+  }, [showResultsPanel, editorHeightPct])
+
   // Global IDE keyboard shortcuts
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -103,9 +128,12 @@ export function AppShell() {
           <Group
             orientation="horizontal"
             className="h-full w-full"
-            onLayoutChanged={(layout) => {
-              const exp = layout["explorer"]
-              const right = layout["right-tool"]
+            defaultLayout={horizontalDefaultLayout}
+            onLayoutChanged={(layout, meta) => {
+              if (!meta.isUserInteraction) return
+              const requested = meta.requestedLayout ?? layout
+              const exp = requested["explorer"]
+              const right = requested["right-tool"]
               if (exp !== undefined || right !== undefined) {
                 setPanelLayout({
                   ...(exp !== undefined ? { explorerWidthPct: Math.round(exp) } : {}),
@@ -127,8 +155,11 @@ export function AppShell() {
               <Group
                 orientation="vertical"
                 className="h-full w-full"
-                onLayoutChanged={(layout) => {
-                  const ed = layout["sql-editor"]
+                defaultLayout={verticalDefaultLayout}
+                onLayoutChanged={(layout, meta) => {
+                  if (!meta.isUserInteraction) return
+                  const requested = meta.requestedLayout ?? layout
+                  const ed = requested["sql-editor"]
                   if (ed !== undefined && showResultsPanel) {
                     setPanelLayout({ editorHeightPct: Math.round(ed) })
                   }

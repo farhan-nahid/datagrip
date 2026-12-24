@@ -172,12 +172,13 @@ describe("Phase 8 Real Database Integration Tests", () => {
         sql: "SELECT pg_sleep(5);",
         executionId: execId,
       })
+      const slowRejected = expect(slowPromise).rejects.toThrow()
 
       await new Promise((r) => setTimeout(r, 250))
       const cancelRes = await cancelActiveQuery(execId, SESSION_A)
       expect(cancelRes.ok).toBe(true)
 
-      await expect(slowPromise).rejects.toThrow()
+      await slowRejected
 
       // Subsequent query works normally (no leaked/broken connection)
       const okRes = await executeManagedQuery({
@@ -277,10 +278,16 @@ describe("Phase 8 Real Database Integration Tests", () => {
         sql: "SELECT SLEEP(5);",
         executionId: execId,
       })
+      // SLEEP() may reject or return normally when interrupted; attach the
+      // handler before awaiting cancel so the rejection is never unhandled.
+      const slowSettled = slow.then(
+        () => "resolved",
+        () => "rejected"
+      )
       await new Promise((r) => setTimeout(r, 250))
       const cancelRes = await cancelActiveQuery(execId, SESSION_A)
       expect(cancelRes.ok).toBe(true)
-      await slow.catch(() => {})
+      await slowSettled
 
       await mysql.dropObject({ kind: "table", database: "dg_main", name: "qa_mysql" })
       await closePoolsForConnection(MYSQL_CONFIG.id)

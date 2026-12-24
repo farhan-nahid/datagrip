@@ -2,19 +2,22 @@ import { NextResponse } from "next/server"
 import {
   attachSessionCookie,
   connectionActionSchema,
+  getApiErrorStatus,
   getOrCreateSessionId,
   parseJsonWithLimit,
+  resolveAndValidateHost,
   sanitizeDbError,
-  validateHostPolicy,
   verifyCsrfOrigin,
 } from "@/lib/database/api-security"
 import {
+  closePoolsForConnection,
   getAdapterForConfig,
   getConnectionConfig,
   registerConnectionConfig,
   removeConnectionConfig,
 } from "@/lib/database/connection-manager"
 import type { ServerConnectionConfig } from "@/lib/database/adapters/database-adapter"
+import { rollbackTransactionsForConnection } from "@/lib/database/execution-manager"
 
 function resolveConfigWithUrl(cfg: ServerConnectionConfig): ServerConnectionConfig {
   if (!cfg.connectionUrl || !cfg.connectionUrl.trim()) {
@@ -55,6 +58,7 @@ export async function POST(request: Request) {
     const body = connectionActionSchema.parse(raw)
 
     if (body.action === "disconnect") {
+      await rollbackTransactionsForConnection(body.config.id, sessionId).catch(() => {})
       await removeConnectionConfig(body.config.id, sessionId)
       const res = NextResponse.json({ ok: true })
       return isNew ? attachSessionCookie(res, sessionId) : res
@@ -69,12 +73,33 @@ export async function POST(request: Request) {
           : existing?.password,
     })
 
-    validateHostPolicy(merged.host)
+    const resolved = await resolveAndValidateHost(merged.host)
+    merged.resolvedAddress = resolved.pinnedAddress
+    merged.resolvedFamily = resolved.pinnedFamily
 
-    const adapter = getAdapterForConfig(merged)
-    const testRes = await adapter.testConnection()
+    // Test requests use an isolated pool so editing/testing a live connection
+    // never disturbs the registered server-side connection.
+    const testId = body.action === "test" ? `test-${crypto.randomUUID()}` : body.config.id
+    const testConfig: ServerConnectionConfig = { ...merged, id: testId }
+
+    // A reconnect/edit may change host, credentials, or TLS options. Close any
+    // existing pool for this connection id so the new configuration is tested
+    // and used instead of a stale pool.
+    if (body.action !== "test" && existing) {
+      await closePoolsForConnection(body.config.id)
+    }
+
+    const adapter = getAdapterForConfig(testConfig)
+    let testRes: Awaited<ReturnType<typeof adapter.testConnection>>
+    try {
+      testRes = await adapter.testConnection()
+    } catch (error) {
+      await closePoolsForConnection(testId).catch(() => {})
+      throw error
+    }
 
     if (body.action === "test") {
+      await closePoolsForConnection(testId).catch(() => {})
       const res = NextResponse.json({
         ok: true,
         version: testRes.version,
@@ -101,7 +126,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: sanitizeDbError(error) },
-      { status: 400 }
+      { status: getApiErrorStatus(error) }
     )
   }
 }
@@ -112,14 +137,16 @@ export async function DELETE(request: Request) {
     const { sessionId } = await getOrCreateSessionId()
     const { searchParams } = new URL(request.url)
     const id = searchParams.get("id")
-    if (id) {
-      await removeConnectionConfig(id, sessionId)
+    if (!id) {
+      throw new Error("Connection id is required.")
     }
+    await rollbackTransactionsForConnection(id, sessionId).catch(() => {})
+    await removeConnectionConfig(id, sessionId)
     return NextResponse.json({ ok: true })
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: sanitizeDbError(error) },
-      { status: 403 }
+      { status: getApiErrorStatus(error) }
     )
   }
 }

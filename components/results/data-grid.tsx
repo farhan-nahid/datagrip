@@ -58,9 +58,18 @@ interface DataGridProps {
 }
 
 type GridOp =
-  | { type: "update"; pkValues: Record<string, CellValue>; changes: Record<string, CellValue> }
+  | {
+      type: "update"
+      pkValues: Record<string, CellValue>
+      changes: Record<string, CellValue>
+      expectedValues: Record<string, CellValue>
+    }
   | { type: "insert"; values: Record<string, CellValue> }
-  | { type: "delete"; pkValues: Record<string, CellValue> }
+  | {
+      type: "delete"
+      pkValues: Record<string, CellValue>
+      expectedValues: Record<string, CellValue>
+    }
 
 export function DataGrid({ result }: DataGridProps) {
   const { connections, activeDatabase, loadTableColumns } = useConnectionStore()
@@ -172,7 +181,11 @@ export function DataGrid({ result }: DataGridProps) {
       if (!row) continue
       const pkValues: Record<string, CellValue> = {}
       for (const pk of pkColumns) pkValues[pk] = row[pk] ?? null
-      ops.push({ type: "update", pkValues, changes })
+      const expectedValues: Record<string, CellValue> = {}
+      for (const col of Object.keys(changes)) {
+        if (col in row) expectedValues[col] = row[col] ?? null
+      }
+      ops.push({ type: "update", pkValues, changes, expectedValues })
     }
     for (const idxStr of Object.keys(pendingDeletes)) {
       const idx = Number(idxStr)
@@ -180,7 +193,11 @@ export function DataGrid({ result }: DataGridProps) {
       if (!row) continue
       const pkValues: Record<string, CellValue> = {}
       for (const pk of pkColumns) pkValues[pk] = row[pk] ?? null
-      ops.push({ type: "delete", pkValues })
+      const expectedValues: Record<string, CellValue> = {}
+      for (const [col, value] of Object.entries(row)) {
+        if (value !== undefined) expectedValues[col] = value
+      }
+      ops.push({ type: "delete", pkValues, expectedValues })
     }
     return ops
   }, [insertedRows, pendingUpdates, pendingDeletes, baseRows, pkColumns])
@@ -425,13 +442,16 @@ export function DataGrid({ result }: DataGridProps) {
       const data = (await res.json()) as {
         ok: boolean
         appliedCount?: number
+        affectedRows?: number
         error?: string
       }
       if (!res.ok || !data.ok) {
         toast.error(data.error || "Failed to apply changes")
         return
       }
-      toast.success(`Applied ${data.appliedCount ?? operations.length} change(s) to database`)
+      toast.success(
+        `Applied ${data.appliedCount ?? operations.length} change(s), ${data.affectedRows ?? data.appliedCount ?? operations.length} row(s) affected`
+      )
       setInsertedRows([])
       setPendingUpdates({})
       setPendingDeletes({})
@@ -467,6 +487,7 @@ export function DataGrid({ result }: DataGridProps) {
             size="icon-xs"
             disabled={!table.getCanPreviousPage()}
             onClick={() => table.previousPage()}
+            aria-label="Previous Page"
             className="size-5 rounded-[3px]"
           >
             <ChevronLeft className="size-3.5" />
@@ -479,6 +500,7 @@ export function DataGrid({ result }: DataGridProps) {
             size="icon-xs"
             disabled={!table.getCanNextPage()}
             onClick={() => table.nextPage()}
+            aria-label="Next Page"
             className="size-5 rounded-[3px]"
           >
             <ChevronRight className="size-3.5" />
@@ -494,6 +516,7 @@ export function DataGrid({ result }: DataGridProps) {
                   size="icon-xs"
                   disabled={!tableName}
                   onClick={handleAddRow}
+                  aria-label="Add Row"
                   className="size-5 rounded-[3px] text-muted-foreground hover:text-foreground disabled:opacity-35"
                 />
               }
@@ -511,6 +534,7 @@ export function DataGrid({ result }: DataGridProps) {
                   size="icon-xs"
                   disabled={selectedIndices.length === 0 || !tableName}
                   onClick={handleDeleteSelected}
+                  aria-label="Mark Selected Rows for Deletion"
                   className="size-5 rounded-[3px] text-muted-foreground hover:text-ide-red disabled:opacity-35"
                 />
               }
@@ -527,6 +551,7 @@ export function DataGrid({ result }: DataGridProps) {
                   variant="ghost"
                   size="icon-xs"
                   onClick={handleCopySelected}
+                  aria-label="Copy Rows (TSV)"
                   className="size-5 rounded-[3px] text-muted-foreground hover:text-foreground"
                 />
               }
@@ -632,7 +657,7 @@ export function DataGrid({ result }: DataGridProps) {
 
       {/* Table */}
       <div className="min-h-0 flex-1 overflow-auto" style={{ fontSize: `${gridFontSize}px` }}>
-        <table className="w-full border-collapse text-left">
+        <table className="w-full border-collapse text-left" aria-label="Query Results Grid">
           <thead className="sticky top-0 z-10 bg-ide-panel">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id} className="border-b border-ide-border">
@@ -668,6 +693,7 @@ export function DataGrid({ result }: DataGridProps) {
                 return (
                   <tr
                     key={row.id}
+                    data-row-index={row.index}
                     className={cn(
                       "border-b border-ide-border/60 transition-colors hover:bg-ide-hover/60",
                       selectedRows[row.index] && "bg-ide-selection/60",
@@ -681,6 +707,7 @@ export function DataGrid({ result }: DataGridProps) {
                     {row.getVisibleCells().map((cell) => (
                       <td
                         key={cell.id}
+                        data-column={cell.column.id}
                         className="max-w-[280px] border-r border-ide-border/60 px-2 py-0.5"
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
+import { safeLocalStorage } from "@/lib/safe-storage"
 import { INITIAL_TABS } from "@/constants/mock-database"
 import { parseExplainRows } from "@/lib/database/explain-parser"
 import { formatSql } from "@/lib/sql-formatter"
@@ -612,7 +613,7 @@ export const useEditorStore = create<EditorState>()(
     {
       name: "datagrip-editor",
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         tabs: state.tabs.map((t) => ({
           ...t,

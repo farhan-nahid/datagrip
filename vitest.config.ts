@@ -7,6 +7,7 @@ export default defineConfig({
     globals: true,
     exclude: ["node_modules/**", "tests/e2e/**"],
     testTimeout: 30_000,
+    fileParallelism: false,
   },
   resolve: {
     alias: {

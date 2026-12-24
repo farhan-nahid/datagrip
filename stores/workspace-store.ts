@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
+import { safeLocalStorage } from "@/lib/safe-storage"
 import type { DatabaseObjectRef } from "@/lib/database/adapters/database-adapter"
 
 export type BottomPanelTab = "results" | "output" | "services" | "plan" | "messages"
@@ -297,7 +298,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     {
       name: "datagrip-workspace",
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         showExplorer: state.showExplorer,
         showResultsPanel: state.showResultsPanel,

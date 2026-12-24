@@ -26,8 +26,15 @@ import type {
 function toCellValue(val: unknown): CellValue {
   if (val === null || val === undefined) return null
   if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") return val
+  if (typeof val === "bigint") return val.toString()
+  if (Buffer.isBuffer(val)) return `0x${val.toString("hex")}`
+  if (val instanceof Uint8Array) return `0x${Buffer.from(val).toString("hex")}`
   if (val instanceof Date) return val.toISOString()
-  return JSON.stringify(val)
+  try {
+    return JSON.stringify(val)
+  } catch {
+    return String(val)
+  }
 }
 
 export class PostgresAdapter implements DatabaseAdapter {
@@ -364,9 +371,17 @@ export class PostgresAdapter implements DatabaseAdapter {
     const pool = this.pool(database)
     const client = await pool.connect()
     const start = performance.now()
+    let destroyClient = false
+    let originalSearchPath: string | null = null
     try {
       if (schema) {
-        await client.query(`SET search_path TO ${quotePgIdent(schema)}, public;`)
+        const state = await client.query<{ search_path: string }>(
+          "SELECT current_setting('search_path') AS search_path"
+        )
+        originalSearchPath = state.rows[0]?.search_path ?? '"$user", public'
+        await client.query("SELECT set_config('search_path', $1, false)", [
+          `${quotePgIdent(schema)}, public`,
+        ])
       }
       const res = await client.query(sql)
       const executionTimeMs = Math.max(1, Math.round(performance.now() - start))
@@ -394,8 +409,24 @@ export class PostgresAdapter implements DatabaseAdapter {
             ? `${res.command} completed (${res.rowCount ?? 0} rows affected)`
             : undefined,
       }
+    } catch (error) {
+      const code = (error as { code?: string })?.code
+      if (
+        code &&
+        ["57P01", "57P02", "57P03", "08000", "08003", "08006", "ECONNRESET", "EPIPE"].includes(code)
+      ) {
+        destroyClient = true
+      }
+      throw error
     } finally {
-      client.release()
+      if (originalSearchPath !== null && !destroyClient) {
+        try {
+          await client.query("SELECT set_config('search_path', $1, false)", [originalSearchPath])
+        } catch {
+          destroyClient = true
+        }
+      }
+      client.release(destroyClient ? true : undefined)
     }
   }
 

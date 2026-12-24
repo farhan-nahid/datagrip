@@ -1,0 +1,195 @@
+{
+  "generatedAt": "2026-12-24T09:11:47.879Z",
+  "baseUrl": "http://127.0.0.1:3100",
+  "postgresFixture": {
+    "container": "datagrip_test_postgres",
+    "host": "127.0.0.1",
+    "port": 54329,
+    "database": "dg_main",
+    "engine": "PostgreSQL 18"
+  },
+  "harness": "scripts/phase9-benchmark.ts",
+  "measurementNotes": {
+    "browser": "Chromium headless via Playwright, viewport 1440x900",
+    "memory": "Chrome DevTools Protocol Runtime.getHeapUsage usedSize (JS heap), before/after forced GC",
+    "browserTimings": "In-page performance.now() instrumentation around fetch/Response.json and first-page render",
+    "serverQueryMs": "Backend result.executionTimeMs as returned by /api/db/query",
+    "payloadBytes": "Uncompressed /api/db/query JSON response bytes from browser Resource Timing decodedBodySize",
+    "payloadEncodedBytes": "Compressed/wire body bytes reported by browser Resource Timing encodedBodySize",
+    "pagination": "50-row client page; Next Page click to row index 50 (id=51) mutation observed"
+  },
+  "results": [
+    {
+      "rows": 2000,
+      "queryRowsReturned": 2000,
+      "serverQueryMs": 11,
+      "payloadBytes": 198060,
+      "payloadMiB": 0.19,
+      "payloadEncodedBytes": 20971,
+      "payloadEncodedMiB": 0.02,
+      "browserApiMs": 30.8,
+      "browserHeadersMs": 27.6,
+      "browserBodyParseMs": 3.2,
+      "browserRenderMs": 32.7,
+      "browserTotalToRenderedMs": 63.5,
+      "pagination": {
+        "pageSize": 50,
+        "domRowsPage1": 50,
+        "domRowsPage2": 50,
+        "nextPageLatencyMs": 23.4,
+        "firstIdOnPage2": "51"
+      },
+      "browserMemory": {
+        "baselineBeforeGcBytes": 29319372,
+        "baselineAfterGcBytes": 22535592,
+        "afterRenderBeforeGcBytes": 32423224,
+        "afterRenderAfterGcBytes": 26422876
+      },
+      "uiStopCancellation": {
+        "clickToIdleMs": 44.5,
+        "idleConfirmed": true
+      },
+      "backendCancellation": {
+        "waitBeforeCancelMs": 300.5,
+        "cancelAckMs": 5.3,
+        "querySettledAfterCancelMs": 6.3,
+        "queryTotalMs": 306.8,
+        "cancelHttpStatus": 200,
+        "cancelOk": true,
+        "cancelMessage": "Cancelled PostgreSQL backend PID 7875",
+        "queryHttpStatus": 400,
+        "queryError": "Query cancelled by user.",
+        "cancelledCorrectly": true
+      }
+    },
+    {
+      "rows": 50000,
+      "queryRowsReturned": 50000,
+      "serverQueryMs": 76,
+      "payloadBytes": 5098063,
+      "payloadMiB": 4.86,
+      "payloadEncodedBytes": 522963,
+      "payloadEncodedMiB": 0.5,
+      "browserApiMs": 206.4,
+      "browserHeadersMs": 138.1,
+      "browserBodyParseMs": 68.3,
+      "browserRenderMs": 45.7,
+      "browserTotalToRenderedMs": 252.1,
+      "pagination": {
+        "pageSize": 50,
+        "domRowsPage1": 50,
+        "domRowsPage2": 50,
+        "nextPageLatencyMs": 26.5,
+        "firstIdOnPage2": "51"
+      },
+      "browserMemory": {
+        "baselineBeforeGcBytes": 27326304,
+        "baselineAfterGcBytes": 21582000,
+        "afterRenderBeforeGcBytes": 46458368,
+        "afterRenderAfterGcBytes": 37469948
+      },
+      "uiStopCancellation": {
+        "clickToIdleMs": 34.9,
+        "idleConfirmed": true
+      },
+      "backendCancellation": {
+        "waitBeforeCancelMs": 300.5,
+        "cancelAckMs": 4.8,
+        "querySettledAfterCancelMs": 5.6,
+        "queryTotalMs": 306.1,
+        "cancelHttpStatus": 200,
+        "cancelOk": true,
+        "cancelMessage": "Cancelled PostgreSQL backend PID 7884",
+        "queryHttpStatus": 400,
+        "queryError": "Query cancelled by user.",
+        "cancelledCorrectly": true
+      }
+    },
+    {
+      "rows": 100000,
+      "queryRowsReturned": 100000,
+      "serverQueryMs": 135,
+      "payloadBytes": 10218068,
+      "payloadMiB": 9.74,
+      "payloadEncodedBytes": 1048170,
+      "payloadEncodedMiB": 1,
+      "browserApiMs": 370.9,
+      "browserHeadersMs": 233.7,
+      "browserBodyParseMs": 137.2,
+      "browserRenderMs": 71.4,
+      "browserTotalToRenderedMs": 442.3,
+      "pagination": {
+        "pageSize": 50,
+        "domRowsPage1": 50,
+        "domRowsPage2": 50,
+        "nextPageLatencyMs": 23,
+        "firstIdOnPage2": "51"
+      },
+      "browserMemory": {
+        "baselineBeforeGcBytes": 27304492,
+        "baselineAfterGcBytes": 21583872,
+        "afterRenderBeforeGcBytes": 50371096,
+        "afterRenderAfterGcBytes": 49028168
+      },
+      "uiStopCancellation": {
+        "clickToIdleMs": 34.1,
+        "idleConfirmed": true
+      },
+      "backendCancellation": {
+        "waitBeforeCancelMs": 300.5,
+        "cancelAckMs": 4.2,
+        "querySettledAfterCancelMs": 5.2,
+        "queryTotalMs": 305.7,
+        "cancelHttpStatus": 200,
+        "cancelOk": true,
+        "cancelMessage": "Cancelled PostgreSQL backend PID 7893",
+        "queryHttpStatus": 400,
+        "queryError": "Query cancelled by user.",
+        "cancelledCorrectly": true
+      }
+    },
+    {
+      "rows": 500000,
+      "queryRowsReturned": 500000,
+      "serverQueryMs": 635,
+      "payloadBytes": 51978068,
+      "payloadMiB": 49.57,
+      "payloadEncodedBytes": 5404500,
+      "payloadEncodedMiB": 5.15,
+      "browserApiMs": 1634.3,
+      "browserHeadersMs": 1120.4,
+      "browserBodyParseMs": 513.9,
+      "browserRenderMs": 167.5,
+      "browserTotalToRenderedMs": 1801.8,
+      "pagination": {
+        "pageSize": 50,
+        "domRowsPage1": 50,
+        "domRowsPage2": 50,
+        "nextPageLatencyMs": 22.3,
+        "firstIdOnPage2": "51"
+      },
+      "browserMemory": {
+        "baselineBeforeGcBytes": 27576832,
+        "baselineAfterGcBytes": 21581168,
+        "afterRenderBeforeGcBytes": 147805224,
+        "afterRenderAfterGcBytes": 140949088
+      },
+      "uiStopCancellation": {
+        "clickToIdleMs": 33.7,
+        "idleConfirmed": true
+      },
+      "backendCancellation": {
+        "waitBeforeCancelMs": 300.5,
+        "cancelAckMs": 5.1,
+        "querySettledAfterCancelMs": 5.1,
+        "queryTotalMs": 305.6,
+        "cancelHttpStatus": 200,
+        "cancelOk": true,
+        "cancelMessage": "Cancelled PostgreSQL backend PID 7902",
+        "queryHttpStatus": 400,
+        "queryError": "Query cancelled by user.",
+        "cancelledCorrectly": true
+      }
+    }
+  ]
+}

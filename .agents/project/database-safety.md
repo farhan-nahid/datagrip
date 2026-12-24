@@ -23,11 +23,14 @@ Destructive operations include `DROP`, `TRUNCATE`, `DELETE` without a `WHERE` cl
 
 ## Transaction Boundaries
 
-- Grid-edit runs all operations in one `BEGIN`/`COMMIT` transaction and rolls back on error. Imports (up to 500 inserts) reuse grid-edit and therefore share the transaction boundary.
-- Managed transactions use pinned clients/connections. Never return a pinned client to the pool while a transaction is open; release only in commit, rollback, or the 10-minute auto-rollback cleanup timer.
+- Grid-edit validates every operation (columns, PK presence/values, expected values) and builds all SQL before opening a transaction, so an invalid batch never executes partial SQL. All operations run in one `BEGIN`/`COMMIT` transaction and roll back on error. Imports (up to 500 inserts) reuse grid-edit and therefore share the transaction boundary.
+- Updates/deletes require a primary key (composite PKs supported). `expectedValues` is optional for API compatibility but DataGrid sends expected values for changed columns (and all row columns on delete); any update/delete matching 0 rows returns HTTP 409 and rolls back the whole batch. Updates/deletes affecting more than 1 row fail and roll back. Inserts must affect exactly 1 row.
+- Managed transactions use pinned clients/connections. Never return a pinned client to the pool while a transaction is open; release only in commit, rollback, connection-loss cleanup, or the 10-minute auto-rollback cleanup timer. Activity resets the idle timer.
 - If an operation requires multiple statements that must succeed or fail together, wrap them in `BEGIN`/`COMMIT` with rollback on error, not independent autocommit calls.
 - Commit/rollback must verify session ownership before touching the transaction; never bypass `commitManagedTransaction`/`rollbackManagedTransaction`.
-- Do not set `statement_timeout` or `search_path` in a way that leaks across pool clients; PostgreSQL session settings are reapplied per acquired client/transaction. `SET LOCAL statement_timeout` is transaction-local; the additional `SET statement_timeout` applies for the checked-out client and should not be assumed to be reset globally except via `DISCARD`/new session (source currently sets both on the acquired client; keep behavior tested).
+- PostgreSQL timeout/schema settings must be captured before changing and restored in `finally` on the same pooled client. For manual transactions, per-statement timeout uses transaction-local `set_config('statement_timeout', <ms>, true)` from the captured base timeout so the previous statement's timeout cannot leak to the next statement. `search_path` for the transaction is restored/discarded with the pinned client lifecycle.
+- PostgreSQL `COMMIT` on an aborted transaction returns command `ROLLBACK`; `commitManagedTransaction` must surface this as a failure, not report `committed`.
+- MySQL/MariaDB session timeout settings must be captured and restored per acquired connection; `max_execution_time` (MySQL, milliseconds) or `max_statement_time` (MariaDB, seconds with 3 decimals) is set only for the query/statement and restored before release. Connections are destroyed on connection-loss errors instead of returned to the pool.
 - Postgres pool default `statement_timeout` is 30s; request `timeoutMs` overrides per execution when provided (`>= 500`). Do not silently extend timeouts.
 
 ## Credentials and Secret Handling
@@ -50,10 +53,15 @@ Destructive operations include `DROP`, `TRUNCATE`, `DELETE` without a `WHERE` cl
 
 ## Cancellation
 
-- `stopExecution` in `editor-store` aborts the in-flight fetch and calls `POST /api/db/query/cancel` with the `executionId`. Cancellation marks the entry `cancelled = true` before issuing `pg_cancel_backend` / `KILL QUERY`.
+- `stopExecution` in `editor-store` aborts the in-flight fetch and calls `POST /api/db/query/cancel` with the `executionId`. Cancellation marks the entry `cancelled = true` and `cancelRequested = true` before issuing `pg_cancel_backend` / `KILL QUERY`.
 - Confirm intent before user-initiated cancellation of long/mutating queries (the UI confirms stop when appropriate; preserve any confirmation interaction). Never issue cancel for another session's execution; the server rejects it.
-- The canceled query's error is translated to `"Query cancelled by user."`; preserve that mapping and do not turn cancellation into a generic success.
-- Cancellation is best-effort after completion (`Query already completed or not found.` is an expected normal outcome). Do not treat it as fatal.
+- Cancellation results must be truthful: accepted backend cancellation returns `{ ok: true, message: "Cancelled PostgreSQL backend PID <pid>" }` or `"Cancelled MySQL thread <id>"`; unknown/completed queries, unavailable backend IDs, and rejected `pg_cancel_backend`/`KILL QUERY` attempts return `{ ok: false, message }` (HTTP 200 for normal cancellation outcomes, cross-session throws HTTP 403). If cancellation was accepted, report success consistently even if the query completion cleanup races ahead of the cancel response.
+- The canceled query's error is translated to `"Query cancelled by user."` only for explicit user cancellation (`pg_cancel_backend` SQLSTATE 57014 with user-request text, or MySQL/MariaDB `ER_QUERY_INTERRUPTED`/errno 1317). PostgreSQL statement timeout uses SQLSTATE 57014 too and must remain a timeout error, not a user cancellation.
+- Cancellation racing with timeout/completion must settle without leaking or poisoning pooled connections; preserve the timeout/cancel race tests.
+
+## Deployment Topology
+
+- Server state (session configs, pools, active queries, managed transactions) is process-local `globalThis` memory. This build supports exactly one application instance. `assertSupportedDeploymentTopology()` runs at the API session boundary and fails closed with HTTP 503 when `DATAGRIP_DEPLOYMENT_MODE` is set to anything other than `single`/`single-instance` (unset defaults to single). Do not claim horizontal scaling, serverless multi-instance, or multi-worker shared state; supporting it requires shared session/query/transaction state and cross-instance cancel routing.
 
 ## EXPLAIN ANALYZE Warning
 
@@ -63,16 +71,17 @@ Destructive operations include `DROP`, `TRUNCATE`, `DELETE` without a `WHERE` cl
 
 ## Host Policy and Request Hardening
 
-- `verifyCsrfOrigin(request)` compares `Origin` host to `Host` header on every route.
-- `parseJsonWithLimit` enforces 2 MB request cap before parsing.
-- `validateHostPolicy(host)` blocks metadata hostnames/IPs (`169.254.169.254`, `metadata.google.internal`, `100.100.100.200`) and in production requires host to be localhost/loopback or listed in `ALLOWED_DB_HOSTS` unless `ALLOW_ANY_DB_HOST=true`.
-- **Known limitation:** validation is string-based only. It does not resolve DNS, block private RFC1918 ranges, or normalize alternate IP encodings/IPv6 private ranges. Do not describe this as complete SSRF protection; fixing it requires DNS resolution and IP-range validation before connecting.
+- `verifyCsrfOrigin(request)` requires a valid `Host` header and a non-missing, non-`null`, same-scheme/same-host `Origin` (no credentials, path, query, hash, whitespace, or comma), validates forwarded protocol when present, and rejects `Sec-Fetch-Site` values other than `same-origin`/`none`. Missing `Origin` on mutations is rejected. Applied to every `/api/db/*` route.
+- `parseJsonWithLimit` validates `Content-Length` when present, enforces a 2 MB UTF-8 request cap before parsing, rejects empty bodies, and returns a clear error for invalid JSON.
+- `resolveAndValidateHost(host)` in `lib/database/host-policy.ts` runs before connecting/registering etc. It rejects metadata hostnames and literal IPs blocked by policy, resolves hostnames once via DNS with all answers collected, validates every answer, and rejects mixed public/private answers. It returns a pinned validated address/family so later DNS changes (rebinding) cannot redirect pool connections; `connection-manager` connects to `resolvedAddress` and preserves TLS SNI `servername` for hostnames.
+- Blocked by default: loopback, RFC1918 private, link-local, multicast, unspecified/reserved, CGNAT, documentation, benchmarking, IPv6 ULA/site-local/link-local/multicast/documentation/NAT64/6to4, and IPv4-mapped IPv6 forms. Allow private/loopback only when the hostname or IP is explicitly listed in `ALLOWED_DB_HOSTS`. Cloud metadata hostnames/IPs (`169.254.169.254`, `169.254.170.2`, `100.100.100.200`, `metadata.google.internal`, `fd00:ec2::254`, etc.) are always blocked even when allowlisted.
+- In production (`NODE_ENV=production`), public hosts require `ALLOWED_DB_HOSTS` unless `ALLOW_ANY_DB_HOST=true`; `ALLOW_ANY_DB_HOST` does not bypass blocked private/loopback/metadata ranges. In non-production, public IPs are permitted but private/loopback still require explicit allowlisting.
 - Keep Zod request schemas bounded (lengths, port 0–65535, timeout 500–300000, max 500 grid ops, max 500,000 SQL chars).
 
 ## Engine-Specific Safety
 
 - PostgreSQL vs MySQL/MariaDB identifier quoting, placeholders, schema handling, timeout settings, cancel mechanisms, and EXPLAIN syntax differ. Never apply one engine's SQL syntax to the other.
-- MariaDB does not honor `max_execution_time` the same way; `execution-manager` intentionally applies it only for `engine === "mysql"`. Do not remove that guard without testing MariaDB.
+- MariaDB uses `SET SESSION max_statement_time = <seconds>` (3-decimal precision) while MySQL 8 uses `SET SESSION max_execution_time = <milliseconds>`. Both are captured/restored per acquired connection. Do not apply MySQL's `max_execution_time` to MariaDB. `SLEEP()` may return normally when interrupted by timeout/cancel on MySQL/MariaDB; timeout/cancel tests use expensive SELECTs instead.
 - MySQL `multipleStatements` stays off; do not enable it to run scripts. Use single statements or explicitly split with tested behavior.
 - Do not implement SQLite/MSSQL/MongoDB as if live; `getAdapterForConfig` throws for them and UI must not claim live connectivity.
 
