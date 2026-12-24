@@ -251,12 +251,31 @@ export async function getOrCreateSessionId(): Promise<{
   return { sessionId: crypto.randomUUID(), isNew: true };
 }
 
-export function attachSessionCookie(res: NextResponse, sessionId: string): NextResponse {
+function isHttpsRequest(request?: Request): boolean {
+  if (!request) return process.env.NODE_ENV === "production";
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto) return forwardedProto === "https";
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return process.env.NODE_ENV === "production";
+  }
+}
+
+export function attachSessionCookie(
+  res: NextResponse,
+  sessionId: string,
+  request?: Request,
+): NextResponse {
   res.cookies.set(SESSION_COOKIE, sessionId, {
     httpOnly: true,
     sameSite: "strict",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttpsRequest(request),
   });
   return res;
 }

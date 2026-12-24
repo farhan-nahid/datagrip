@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       await rollbackTransactionsForConnection(body.config.id, sessionId).catch(() => {});
       await removeConnectionConfig(body.config.id, sessionId);
       const res = NextResponse.json({ ok: true });
-      return isNew ? attachSessionCookie(res, sessionId) : res;
+      return isNew ? attachSessionCookie(res, sessionId, request) : res;
     }
 
     const existing = getConnectionConfig(body.config.id, sessionId);
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
         version: testRes.version,
         latencyMs: testRes.latencyMs,
       });
-      return isNew ? attachSessionCookie(res, sessionId) : res;
+      return isNew ? attachSessionCookie(res, sessionId, request) : res;
     }
 
     registerConnectionConfig(merged, sessionId);
@@ -124,7 +124,7 @@ export async function POST(request: Request) {
         isTemplate: false,
       },
     });
-    return isNew ? attachSessionCookie(res, sessionId) : res;
+    return isNew ? attachSessionCookie(res, sessionId, request) : res;
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: sanitizeDbError(error) },

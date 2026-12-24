@@ -149,8 +149,8 @@ export function AppShell() {
                 <Panel
                   id="explorer"
                   defaultSize={`${explorerWidthPct}%`}
-                  minSize={200}
-                  maxSize="40%"
+                  minSize={150}
+                  maxSize="55%"
                 >
                   <DatabaseExplorer />
                 </Panel>
@@ -158,7 +158,7 @@ export function AppShell() {
               </>
             )}
 
-            <Panel id="center-workspace" minSize={320}>
+            <Panel id="center-workspace" minSize={180}>
               <Group
                 orientation="vertical"
                 className="h-full w-full"
