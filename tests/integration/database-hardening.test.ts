@@ -6,6 +6,7 @@ import {
   getConnectionConfig,
   getMysqlPool,
   getPgPool,
+  getPoolConfigDefaults,
   registerConnectionConfig,
   removeConnectionConfig,
 } from "@/lib/database/connection-manager";
@@ -82,9 +83,10 @@ async function pollUntil(
 
 async function withHeldPgClients<T>(fn: () => Promise<T>): Promise<T> {
   const pool = getPgPool(PG_CONFIG, "dg_main");
+  const holdCount = Math.max(0, getPoolConfigDefaults().maxConnections - 1);
   const held: PoolClient[] = [];
   try {
-    for (let i = 0; i < 5; i++) held.push(await pool.connect());
+    for (let i = 0; i < holdCount; i++) held.push(await pool.connect());
     return await fn();
   } finally {
     for (const client of held) client.release();
@@ -96,9 +98,10 @@ async function withHeldMysqlConnections<T>(
   fn: () => Promise<T>,
 ): Promise<T> {
   const pool = getMysqlPool(config, "dg_main");
+  const holdCount = Math.max(0, getPoolConfigDefaults().maxConnections - 1);
   const held: PoolConnection[] = [];
   try {
-    for (let i = 0; i < 5; i++) held.push(await pool.getConnection());
+    for (let i = 0; i < holdCount; i++) held.push(await pool.getConnection());
     return await fn();
   } finally {
     for (const connection of held) connection.release();
@@ -257,12 +260,21 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
         executionId,
       });
       const runningRejected = expect(running).rejects.toThrow(/Query cancelled by user/);
-      await waitForActiveQuery(executionId);
-      await delay(100);
-      const cancelResult = await cancelActiveQuery(executionId, SESSION_A);
-      expect(cancelResult.ok).toBe(true);
-      expect(cancelResult.message).toMatch(/Cancelled PostgreSQL/);
-      await runningRejected;
+      let settled = false;
+      try {
+        await waitForActiveQuery(executionId);
+        await delay(100);
+        const cancelResult = await cancelActiveQuery(executionId, SESSION_A);
+        expect(cancelResult.ok).toBe(true);
+        expect(cancelResult.message).toMatch(/Cancelled PostgreSQL/);
+        await runningRejected;
+        settled = true;
+      } finally {
+        if (!settled) {
+          await cancelActiveQuery(executionId, SESSION_A).catch(() => {});
+          await runningRejected.catch(() => {});
+        }
+      }
 
       const after = await executeManagedQuery({
         config: PG_CONFIG,
@@ -342,14 +354,23 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
         executionId: ownedId,
       });
       const ownedRejected = expect(owned).rejects.toThrow(/Query cancelled by user/);
-      await waitForActiveQuery(ownedId);
-      await delay(100);
-      await expect(cancelActiveQuery(ownedId, SESSION_B)).rejects.toThrow(
-        /Unauthorized/i,
-      );
-      const ownedCancel = await cancelActiveQuery(ownedId, SESSION_A);
-      expect(ownedCancel.ok, JSON.stringify(ownedCancel)).toBe(true);
-      await ownedRejected;
+      let ownedSettled = false;
+      try {
+        await waitForActiveQuery(ownedId);
+        await delay(100);
+        await expect(cancelActiveQuery(ownedId, SESSION_B)).rejects.toThrow(
+          /Unauthorized/i,
+        );
+        const ownedCancel = await cancelActiveQuery(ownedId, SESSION_A);
+        expect(ownedCancel.ok, JSON.stringify(ownedCancel)).toBe(true);
+        await ownedRejected;
+        ownedSettled = true;
+      } finally {
+        if (!ownedSettled) {
+          await cancelActiveQuery(ownedId, SESSION_A).catch(() => {});
+          await ownedRejected.catch(() => {});
+        }
+      }
 
       const activeQueries = getActiveQueryMap();
       const fakeId = `p9-rejected-pg-${Date.now()}`;
@@ -629,15 +650,24 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
             executionId: cancelId,
           });
           const slowRejected = expect(slow).rejects.toThrow(/Query cancelled by user/);
-          await waitForActiveQuery(cancelId);
-          await delay(100);
-          await expect(cancelActiveQuery(cancelId, SESSION_B)).rejects.toThrow(
-            /Unauthorized/i,
-          );
-          const cancelResult = await cancelActiveQuery(cancelId, SESSION_A);
-          expect(cancelResult.ok).toBe(true);
-          expect(cancelResult.message).toMatch(/Cancelled/);
-          await slowRejected;
+          let slowSettled = false;
+          try {
+            await waitForActiveQuery(cancelId);
+            await delay(100);
+            await expect(cancelActiveQuery(cancelId, SESSION_B)).rejects.toThrow(
+              /Unauthorized/i,
+            );
+            const cancelResult = await cancelActiveQuery(cancelId, SESSION_A);
+            expect(cancelResult.ok).toBe(true);
+            expect(cancelResult.message).toMatch(/Cancelled/);
+            await slowRejected;
+            slowSettled = true;
+          } finally {
+            if (!slowSettled) {
+              await cancelActiveQuery(cancelId, SESSION_A).catch(() => {});
+              await slowRejected.catch(() => {});
+            }
+          }
 
           const unknown = await cancelActiveQuery(`p9-missing-${Date.now()}`, SESSION_A);
           expect(unknown.ok).toBe(false);
@@ -1027,19 +1057,29 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
             executionId: cancelId,
           });
           const slowARejected = expect(slowA).rejects.toThrow(/Query cancelled by user/);
+          let slowASettled = false;
           const otherSessionQuery = executeManagedQuery({
             config: configB,
             sessionId: SESSION_B,
             database: "dg_main",
             sql: "SELECT pg_sleep(0.2) AS slept, 'B' AS label;",
           });
-          await waitForActiveQuery(cancelId);
-          await delay(50);
-          const cancelResult = await cancelActiveQuery(cancelId, SESSION_A);
-          expect(cancelResult.ok).toBe(true);
-          await slowARejected;
-          const otherResult = await otherSessionQuery;
-          expect(otherResult.rows[0].label).toBe("B");
+          try {
+            await waitForActiveQuery(cancelId);
+            await delay(50);
+            const cancelResult = await cancelActiveQuery(cancelId, SESSION_A);
+            expect(cancelResult.ok).toBe(true);
+            await slowARejected;
+            slowASettled = true;
+            const otherResult = await otherSessionQuery;
+            expect(otherResult.rows[0].label).toBe("B");
+          } finally {
+            if (!slowASettled) {
+              await cancelActiveQuery(cancelId, SESSION_A).catch(() => {});
+              await slowARejected.catch(() => {});
+            }
+            await otherSessionQuery.catch(() => {});
+          }
         } finally {
           await rollbackManagedTransaction(txA.transactionId, SESSION_A).catch(() => {});
           await executeManagedQuery({

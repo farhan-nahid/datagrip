@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -20,11 +20,19 @@ jobs:
   quality:
     name: Lint, typecheck, and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Lint and format check
@@ -34,77 +42,60 @@ jobs:
       - name: Unit tests
         run: bun run test:unit
 
-  integration:
-    name: Database integration tests
+  audit:
+    name: Dependency security audit
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_USER: dg_test
-          POSTGRES_PASSWORD: dg_test_password
-          POSTGRES_DB: dg_main
-        ports:
-          - 54329:5432
-        options: >-
-          --health-cmd "pg_isready -U dg_test -d dg_main"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: dg_root_password
-          MYSQL_USER: dg_test
-          MYSQL_PASSWORD: dg_test_password
-          MYSQL_DATABASE: dg_main
-        ports:
-          - 33069:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h localhost -u root -pdg_root_password"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 30
-      mariadb:
-        image: mariadb:11
-        env:
-          MARIADB_ROOT_PASSWORD: dg_root_password
-          MARIADB_USER: dg_test
-          MARIADB_PASSWORD: dg_test_password
-          MARIADB_DATABASE: dg_main
-        ports:
-          - 33079:3306
-        options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Integration tests
-        run: bun run test:integration
+      - name: Audit dependencies
+        run: bun run audit
 
   build:
     name: Production build
+    needs: [quality]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Build
         run: bun run build
+      - name: Upload Next.js build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-build
+          path: .next
+          retention-days: 1
 
-  e2e:
-    name: Playwright E2E (Chromium, Firefox, WebKit)
+  integration:
+    name: Database integration tests
+    needs: [quality]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:18-alpine
@@ -115,7 +106,7 @@ jobs:
         ports:
           - 54329:5432
         options: >-
-          --health-cmd "pg_isready -U dg_test -d dg_main"
+          --health-cmd "pg_isready -h 127.0.0.1 -U dg_test -d dg_main"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -129,7 +120,7 @@ jobs:
         ports:
           - 33069:3306
         options: >-
-          --health-cmd "mysqladmin ping -h localhost -u root -pdg_root_password"
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u root -pdg_root_password --silent"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 30
@@ -152,34 +143,104 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Run database integration tests (PostgreSQL 18, MySQL 8.4, MariaDB 11)
+        run: bun run test:integration
+
+  e2e:
+    name: Playwright E2E (Chromium, Firefox, WebKit)
+    needs: [quality, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: dg_test
+          POSTGRES_PASSWORD: dg_test_password
+          POSTGRES_DB: dg_main
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U dg_test -d dg_main"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: dg_root_password
+          MYSQL_USER: dg_test
+          MYSQL_PASSWORD: dg_test_password
+          MYSQL_DATABASE: dg_main
+        ports:
+          - 33069:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u root -pdg_root_password --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: dg_root_password
+          MARIADB_USER: dg_test
+          MARIADB_PASSWORD: dg_test_password
+          MARIADB_DATABASE: dg_main
+        ports:
+          - 33079:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Download Next.js build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: next-build
+          path: .next
       - name: Install Playwright browsers and OS dependencies
         run: bunx playwright install --with-deps chromium firefox webkit
-      - name: Build
-        run: bun run build
       - name: Run Playwright E2E
         run: bun run test:e2e
         env:
           CI: "true"
-      - name: Upload Playwright report on failure
-        if: failure()
+          DATAGRIP_DEPLOYMENT_MODE: "single-instance"
+      - name: Upload Playwright HTML report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: playwright-report
           if-no-files-found: ignore
           retention-days: 7
-
-  audit:
-    name: Dependency security audit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - name: Upload Playwright failure traces and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-      - name: Audit dependencies
-        run: bun run audit
+          name: playwright-test-results
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7

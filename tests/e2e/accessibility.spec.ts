@@ -30,6 +30,7 @@ test.describe("Automated accessibility checks", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Add Data Source" }).click();
     await expect(page.getByText("New Data Source Connection")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCSS("opacity", "1");
     const results = await analyze(page);
     expect(results.violations, summarizeViolations(results.violations)).toEqual([]);
   });

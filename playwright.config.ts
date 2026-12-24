@@ -15,11 +15,12 @@ export default defineConfig({
   workers: process.env.CI ? 2 : 1,
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  reporter: process.env.CI ? [["github"], ["line"]] : "line",
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }], ["line"]] : "line",
   use: {
     baseURL: "http://127.0.0.1:3000",
     headless: true,
     trace: "retain-on-failure",
+    screenshot: "only-on-failure",
   },
   webServer: {
     command: "bun run start -- -p 3000",
