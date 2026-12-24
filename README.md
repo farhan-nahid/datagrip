@@ -57,7 +57,7 @@ components/                    # Modular IDE UI (explorer, sql-editor, results, 
 lib/database/
 ├── adapters/                  # DatabaseAdapter interface, PostgresAdapter, MysqlAdapter, row-mapping
 ├── api-security.ts            # Zod schemas, CSRF origin checks, 2 MB limit, error sanitization
-├── host-policy.ts             # SSRF & DNS/IPv4/IPv6 validation, ALLOWED_DB_HOSTS
+├── host-policy.ts             # SSRF metadata block & DNS resolution pinning
 ├── deployment.ts              # Deployment topology validation
 ├── connection-manager.ts      # Session-scoped connection configs & pools
 ├── execution-manager.ts       # Query tracking, cancellation, timeout restoration, transactions
@@ -87,14 +87,8 @@ Open `http://127.0.0.1:3000`.
 
 For local development connecting to `localhost` / `127.0.0.1`, create `.env.development.local`:
 
-```env
-ALLOWED_DB_HOSTS=localhost,127.0.0.1,::1
-```
-
 | Variable | Description |
 |---|---|
-| `ALLOWED_DB_HOSTS` | Comma-separated allowlist of permitted database hosts/IPs (loopback/private ranges are blocked by default unless explicitly allowlisted). |
-| `ALLOW_ANY_DB_HOST` | Set to `"true"` to permit remote hosts outside `ALLOWED_DB_HOSTS` (cloud metadata endpoints remain permanently blocked). |
 | `DATAGRIP_DEPLOYMENT_MODE` | Deployment topology mode (`single-instance` for local/single-instance; see `lib/database/deployment.ts`). |
 
 ---
@@ -129,5 +123,5 @@ Exposes `127.0.0.1:54329` (PostgreSQL 18), `127.0.0.1:33069` (MySQL 8.4), and `1
 - **No Plaintext Password Storage:** `connection-store` strips passwords in `partialize`; `sanitizeDbError` redacts embedded URL credentials and `password=` fragments from API errors.
 - **Session Ownership:** `datagrip_session` (`HttpOnly; SameSite=Strict`) binds every registered `connectionId`, active query, and transaction to its creating session.
 - **CSRF & Body Limits:** `verifyCsrfOrigin` enforces same-origin `Origin` checks; `parseJsonWithLimit` caps payloads at 2 MB; all routes validate inputs with Zod.
-- **SSRF Protection:** `host-policy.ts` blocks cloud metadata endpoints (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) and private/loopback ranges by default unless explicitly allowlisted in `ALLOWED_DB_HOSTS`, with DNS resolution pinning.
+- **SSRF Protection:** `host-policy.ts` blocks cloud metadata endpoints (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) with DNS resolution pinning.
 - **SQL Safety:** Parameterized queries for values and `quotePgIdent` / `quoteMysqlIdent` for identifiers; `DropDatabaseDialog` requires typing the exact database name.

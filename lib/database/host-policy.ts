@@ -165,15 +165,6 @@ function normalizeHost(host: string): string {
     .replace(/^\[(.*)\]$/, "$1");
 }
 
-function getAllowedHosts(): Set<string> {
-  return new Set(
-    (process.env.ALLOWED_DB_HOSTS ?? "")
-      .split(",")
-      .map((h) => normalizeHost(h))
-      .filter(Boolean),
-  );
-}
-
 export function isMetadataHostname(host: string): boolean {
   return BLOCKED_METADATA_HOSTNAMES.has(normalizeHost(host));
 }
@@ -256,51 +247,17 @@ function assertHostString(host: string): string {
   return normalized;
 }
 
-function isExplicitlyAllowed(host: string, allowedHosts = getAllowedHosts()): boolean {
-  return allowedHosts.has(host);
-}
-
-function enforceProductionAllowlist(host: string, isAuthenticated = false): void {
-  if (process.env.NODE_ENV !== "production") return;
-  const allowedHosts = getAllowedHosts();
-  if (allowedHosts.has(host)) return;
-  if (process.env.ALLOW_ANY_DB_HOST === "true") {
-    if (isAuthenticated) return;
-    throw new Error(
-      `Unauthorized: arbitrary database hosts via ALLOW_ANY_DB_HOST=true are blocked in production without authentication. Add "${host}" to ALLOWED_DB_HOSTS.`,
-    );
-  }
-  throw new Error(
-    `Host "${host}" is not in ALLOWED_DB_HOSTS. Set ALLOWED_DB_HOSTS to permit remote hosts.`,
-  );
-}
-
-function assertAddressAllowed(
-  address: string,
-  host: string,
-  options?: { allowedHosts?: Set<string>; skipProductionAllowlist?: boolean },
-): void {
+function assertAddressAllowed(address: string, host: string): void {
   const classification = classifyIpAddress(address);
   if (!classification) {
     throw new Error(
       `Resolved address "${address}" for host "${host}" is not a valid IP address.`,
     );
   }
-  const allowedHosts = options?.allowedHosts ?? getAllowedHosts();
   if (classification.alwaysBlocked) {
     throw new Error(
       `Connections to cloud metadata endpoints are blocked (${host} -> ${address}).`,
     );
-  }
-  const explicitlyAllowed =
-    isExplicitlyAllowed(host, allowedHosts) || isExplicitlyAllowed(address, allowedHosts);
-  if (classification.blocked && !explicitlyAllowed) {
-    throw new Error(
-      `Connections to ${classification.reason} address ranges are blocked by default (${host} -> ${address}). Add the host or address to ALLOWED_DB_HOSTS to permit it explicitly.`,
-    );
-  }
-  if (!options?.skipProductionAllowlist) {
-    enforceProductionAllowlist(host);
   }
 }
 
@@ -314,20 +271,10 @@ export function validateHostPolicy(host: string): void {
   if (isMetadataHostname(normalized)) {
     throw new Error("Connections to cloud metadata endpoints are blocked.");
   }
-  if (normalized === "localhost") {
-    if (!isExplicitlyAllowed(normalized)) {
-      throw new Error(
-        `Connections to loopback address ranges are blocked by default (localhost). Add the host to ALLOWED_DB_HOSTS to permit it explicitly.`,
-      );
-    }
-    enforceProductionAllowlist(normalized);
-    return;
-  }
   if (net.isIP(normalized)) {
     assertAddressAllowed(normalized, normalized);
     return;
   }
-  enforceProductionAllowlist(normalized);
 }
 
 type LookupAll = (
@@ -355,14 +302,6 @@ export async function resolveAndValidateHost(
     };
   }
 
-  if (normalized === "localhost" && !isExplicitlyAllowed(normalized)) {
-    throw new Error(
-      `Connections to loopback address ranges are blocked by default (localhost). Add the host to ALLOWED_DB_HOSTS to permit it explicitly.`,
-    );
-  }
-
-  enforceProductionAllowlist(normalized);
-
   let results: Array<{ address: string; family: number }>;
   try {
     results = await lookup(normalized, { all: true, verbatim: true });
@@ -373,17 +312,13 @@ export async function resolveAndValidateHost(
     throw new Error(`Unable to resolve database host "${host}".`);
   }
 
-  const allowedHosts = getAllowedHosts();
   const addresses: ResolvedHostAddress[] = [];
   for (const entry of results) {
     const family = entry.family === 6 ? 6 : 4;
     if (net.isIP(entry.address) !== family) {
       throw new Error(`DNS returned an invalid IPv${family} address for host "${host}".`);
     }
-    assertAddressAllowed(entry.address, normalized, {
-      allowedHosts,
-      skipProductionAllowlist: true,
-    });
+    assertAddressAllowed(entry.address, normalized);
     addresses.push({ address: entry.address, family });
   }
 

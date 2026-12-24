@@ -27,7 +27,6 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
-      ALLOWED_DB_HOSTS: "127.0.0.1,localhost",
       DATAGRIP_DEPLOYMENT_MODE: "single-instance",
     },
   },

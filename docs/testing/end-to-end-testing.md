@@ -4,7 +4,7 @@
 **Runner:** Playwright (`bunx playwright test --reporter=line`)
 **Browser:** Chromium headless via Playwright (fresh context per test)
 **Server:** production build (`bun run build`) served by `/home/farhan/.bun/bin/bun run start -- -p 3000`
-**Server env:** `ALLOWED_DB_HOSTS=127.0.0.1,localhost`, `DATAGRIP_DEPLOYMENT_MODE=single-instance`
+**Server env:** `DATAGRIP_DEPLOYMENT_MODE=single-instance`
 **Base URL:** `http://127.0.0.1:3000`
 **Fixtures:** PostgreSQL 18.7 (`127.0.0.1:54329`), MySQL 8.4.13 (`127.0.0.1:33069`), MariaDB 11.8.10 (`127.0.0.1:33079`)
 

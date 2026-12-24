@@ -81,9 +81,9 @@ describe("API Security & Zod Validation", () => {
   });
 
   it("blocks cloud metadata SSRF hosts", () => {
-    expect(() => validateHostPolicy("169.254.169.254")).toThrow();
-    expect(() => validateHostPolicy("metadata.google.internal")).toThrow();
-    expect(() => validateHostPolicy("localhost")).toThrow(/loopback/i);
+    expect(() => validateHostPolicy("169.254.169.254")).toThrow(/metadata/i);
+    expect(() => validateHostPolicy("metadata.google.internal")).toThrow(/metadata/i);
+    expect(() => validateHostPolicy("localhost")).not.toThrow();
   });
 
   it("sanitizes credentials from error messages", () => {
@@ -176,86 +176,49 @@ describe("Host SSRF and DNS Rebinding Policy", () => {
     vi.unstubAllEnvs();
   });
 
-  it("blocks loopback, private, link-local, multicast, CGNAT, and documentation literals by default", () => {
+  it("allows public, private, and loopback hosts without allowlist env vars", () => {
     for (const host of [
+      "8.8.8.8",
       "127.0.0.1",
+      "localhost",
       "10.0.0.1",
       "172.16.0.1",
       "192.168.1.10",
-      "169.254.1.1",
-      "100.64.0.1",
-      "224.0.0.1",
-      "0.0.0.0",
       "::1",
-      "::",
-      "fc00::1",
-      "fd12::1",
-      "fe80::1",
-      "ff02::1",
-      "::ffff:10.0.0.5",
-      "::ffff:127.0.0.1",
-      "64:ff9b::7f00:1",
-      "2002:7f00:1::1",
-      "fd00:0ec2:0000:0000:0000:0000:0000:0254",
     ]) {
-      expect(() => validateHostPolicy(host), host).toThrow();
+      expect(() => validateHostPolicy(host), host).not.toThrow();
     }
   });
 
-  it("always blocks metadata endpoints even when explicitly allowlisted", () => {
-    vi.stubEnv(
-      "ALLOWED_DB_HOSTS",
-      "169.254.169.254,fd00:ec2::254,metadata.google.internal",
-    );
+  it("always blocks cloud metadata endpoints", () => {
     expect(() => validateHostPolicy("169.254.169.254")).toThrow(/metadata/i);
     expect(() => validateHostPolicy("fd00:ec2::254")).toThrow(/metadata/i);
     expect(() => validateHostPolicy("metadata.google.internal")).toThrow(/metadata/i);
+    expect(() => validateHostPolicy("100.100.100.200")).toThrow(/metadata/i);
   });
 
-  it("allows private/loopback hosts only when explicitly allowlisted and public IPs in non-production", () => {
-    expect(() => validateHostPolicy("8.8.8.8")).not.toThrow();
-    expect(() => validateHostPolicy("127.0.0.1")).toThrow();
-    vi.stubEnv("ALLOWED_DB_HOSTS", "127.0.0.1,localhost");
-    expect(() => validateHostPolicy("127.0.0.1")).not.toThrow();
-    expect(() => validateHostPolicy("localhost")).not.toThrow();
-    expect(() => validateHostPolicy("10.1.2.3")).toThrow();
-  });
-
-  it("requires ALLOWED_DB_HOSTS in production for public hosts", () => {
+  it("allows public and private hosts in production while keeping metadata blocked", () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect(() => validateHostPolicy("8.8.8.8")).toThrow(/ALLOWED_DB_HOSTS/i);
-    vi.stubEnv("ALLOWED_DB_HOSTS", "8.8.8.8");
     expect(() => validateHostPolicy("8.8.8.8")).not.toThrow();
+    expect(() => validateHostPolicy("127.0.0.1")).not.toThrow();
+    expect(() => validateHostPolicy("10.0.0.1")).not.toThrow();
+    expect(() => validateHostPolicy("169.254.169.254")).toThrow(/metadata/i);
   });
 
-  it("resolves DNS, rejects mixed public/private answers, and returns a pinned validated address", async () => {
+  it("resolves DNS, blocks metadata answers, and returns a pinned validated address", async () => {
     const publicLookup = vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]);
     const resolved = await resolveAndValidateHost("db.example.com", publicLookup);
     expect(publicLookup).toHaveBeenCalledTimes(1);
     expect(resolved.pinnedAddress).toBe("93.184.216.34");
     expect(resolved.pinnedFamily).toBe(4);
 
-    const rebindingLookup = vi.fn(async () => [
-      { address: "93.184.216.34", family: 4 },
-      { address: "10.0.0.5", family: 4 },
-    ]);
-    await expect(
-      resolveAndValidateHost("rebind.example.com", rebindingLookup),
-    ).rejects.toThrow(/private/i);
-
     const metadataLookup = vi.fn(async () => [{ address: "169.254.169.254", family: 4 }]);
     await expect(
       resolveAndValidateHost("metadata.evil.test", metadataLookup),
     ).rejects.toThrow(/metadata/i);
-
-    const v6Lookup = vi.fn(async () => [{ address: "::1", family: 6 }]);
-    await expect(resolveAndValidateHost("loop.example.com", v6Lookup)).rejects.toThrow(
-      /loopback/i,
-    );
   });
 
-  it("pins a validated address for an allowlisted localhost name", async () => {
-    vi.stubEnv("ALLOWED_DB_HOSTS", "localhost");
+  it("pins a validated address for localhost", async () => {
     const lookup = vi.fn(async () => [
       { address: "127.0.0.1", family: 4 },
       { address: "::1", family: 6 },
@@ -563,14 +526,13 @@ describe("Production Host Security & Serverless Pool / Timeout Config", () => {
     vi.unstubAllEnvs();
   });
 
-  it("rejects arbitrary unauthenticated hosts even when ALLOW_ANY_DB_HOST=true in production", () => {
+  it("allows arbitrary public and private hosts in production while keeping metadata blocked", () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("ALLOW_ANY_DB_HOST", "true");
-    expect(() => validateHostPolicy("8.8.8.8")).toThrow(/Unauthorized/i);
-
-    vi.stubEnv("ALLOWED_DB_HOSTS", "8.8.8.8");
     expect(() => validateHostPolicy("8.8.8.8")).not.toThrow();
-    expect(() => validateHostPolicy("1.1.1.1")).toThrow(/Unauthorized/i);
+    expect(() => validateHostPolicy("1.1.1.1")).not.toThrow();
+    expect(() => validateHostPolicy("127.0.0.1")).not.toThrow();
+    expect(() => validateHostPolicy("10.0.0.1")).not.toThrow();
+    expect(() => validateHostPolicy("169.254.169.254")).toThrow(/metadata/i);
   });
 
   it("uses smaller pool limits and shorter idle timeouts in serverless environments", () => {

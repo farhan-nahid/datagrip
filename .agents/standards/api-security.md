@@ -18,7 +18,7 @@ Every route must, in order:
 
 - Call `validateHostPolicy(merged.host)` before connecting/testing in connections route.
 - Blocked metadata hosts: `169.254.169.254`, `metadata.google.internal`, `100.100.100.200`.
-- Unless `ALLOW_ANY_DB_HOST=true`, production allows only `localhost`, `127.0.0.1`, `::1`, and hosts from `ALLOWED_DB_HOSTS`.
+- All non-metadata hosts are allowed by default with DNS resolution pinning, while cloud metadata endpoints are always blocked.
 - **Known limitation:** string-only checks; no DNS resolution or private IP/IPv6 range validation. Do not claim comprehensive SSRF protection. Any hardening must add resolution+range checks and tests.
 
 ## Session and Credentials

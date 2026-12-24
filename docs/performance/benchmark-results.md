@@ -4,7 +4,7 @@
 **Harness:** `scripts/benchmark-database-performance.ts`
 **Raw evidence:** `benchmark-results.json` (generated `2026-12-24T09:11:47.879Z`)
 **Database fixture:** PostgreSQL 18.7 in `datagrip_test_postgres` (Docker, `127.0.0.1:54329`, DB `dg_main`, table `p9_bench_rows`)
-**App server:** production build (`bun run build`) served by `bun run start -- -p 3100`; env `ALLOWED_DB_HOSTS=127.0.0.1,localhost`, `DATAGRIP_DEPLOYMENT_MODE=single-instance`
+**App server:** production build (`bun run build`) served by `bun run start -- -p 3100`; env `DATAGRIP_DEPLOYMENT_MODE=single-instance`
 **Browser:** headless Chromium via Playwright, viewport 1440×900, fresh browser context per row count
 
 ## Verdict

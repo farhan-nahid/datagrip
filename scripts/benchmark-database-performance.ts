@@ -642,7 +642,6 @@ async function main(): Promise<void> {
     cwd: process.cwd(),
     env: {
       ...process.env,
-      ALLOWED_DB_HOSTS: "127.0.0.1,localhost",
       DATAGRIP_DEPLOYMENT_MODE: "single-instance",
     },
     stdio: ["ignore", "pipe", "pipe"],

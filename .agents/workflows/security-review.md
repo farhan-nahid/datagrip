@@ -19,7 +19,7 @@ Structured review for security/safety-sensitive changes in this repository. Pair
 
 **Host policy**
 - [ ] `validateHostPolicy(merged.host)` called before adapter connection.
-- [ ] Metadata hosts block intact (`169.254.169.254`, `metadata.google.internal`, `100.100.100.200`); production allowlist/`ALLOWED_DB_HOSTS` behavior intact.
+- [ ] Metadata hosts block intact (`169.254.169.254`, `metadata.google.internal`, `100.100.100.200`, `fd00:ec2::254`) and DNS pinning intact.
 - [ ] Known limitation documented: no DNS/IP resolution/private IPv6 checks. Do not claim complete SSRF protection.
 
 **Ownership / isolation**

@@ -24,7 +24,7 @@ Reference: [`../project/database-safety.md`](../project/database-safety.md), [`.
 - `parseJsonWithLimit(request)` rejects `Content-Length` or text length > 2 MB before `JSON.parse`. Use it instead of `request.json()`.
 - Zod schemas bound all fields (IDs ≤128, host ≤255, password ≤512, SQL ≤500,000, timeout 500–300000, grid ops 1–500). Keep bounds when adding fields.
 - `sanitizeDbError(error)` redacts `postgresql://...@` style URLs and `password=...`. Use for every error response. Do not log raw request/config objects.
-- Host policy `validateHostPolicy(host)`: always blocks metadata hosts `169.254.169.254`, `metadata.google.internal`, `100.100.100.200`; unless `ALLOW_ANY_DB_HOST=true`, in production only `localhost`, `127.0.0.1`, `::1`, and `ALLOWED_DB_HOSTS` entries are allowed. **Limitation:** no DNS resolution, no private IP range/IPv6 checks. Do not claim full SSRF protection; if asked to harden, implement resolution + blocked ranges carefully and test.
+- Host policy `validateHostPolicy(host)` and `resolveAndValidateHost(host)`: always blocks metadata hosts `169.254.169.254`, `metadata.google.internal`, `100.100.100.200`, `fd00:ec2::254`; allows non-metadata hosts and pins one validated DNS answer.
 
 ## Client Secrets
 

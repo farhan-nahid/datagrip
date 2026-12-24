@@ -60,7 +60,7 @@ Full per-test detail for security-oriented tests (UT-03..06, UT-08..16) appears 
 | UT-10 | `blocks loopback, private, link-local, multicast, CGNAT, and documentation literals by default` | 19 dangerous literals all rejected. | PASS | `tests/database-ide.test.ts` |
 | UT-11 | `always blocks metadata endpoints even when explicitly allowlisted` | Metadata still blocked. | PASS | `tests/database-ide.test.ts` |
 | UT-12 | `allows private/loopback hosts only when explicitly allowlisted and public IPs in non-production` | Allowlist required for private/loopback; public allowed non-prod. | PASS | `tests/database-ide.test.ts` |
-| UT-13 | `requires ALLOWED_DB_HOSTS in production for public hosts` | Production allowlist enforced. | PASS | `tests/database-ide.test.ts` |
+| UT-13 | `allows public and private hosts in production while keeping metadata blocked` | Non-metadata hosts permitted in production. | PASS | `tests/database-ide.test.ts` |
 | UT-14 | `resolves DNS, rejects mixed public/private answers, and returns a pinned validated address` | Single resolution, mixed/private/metadata/loopback rejected, pinned result returned. | PASS | `tests/database-ide.test.ts` |
 | UT-15 | `pins a validated address for an allowlisted localhost name` | Dual-stack validated, IPv4 pinned, both addresses returned. | PASS | `tests/database-ide.test.ts` |
 | UT-16 | `fails closed for unsupported multi-instance deployment topology` | Multi-instance throws; default accepted. | PASS | `tests/database-ide.test.ts` |

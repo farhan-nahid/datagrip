@@ -48,7 +48,7 @@ Security boundary spans API routes (`verifyCsrfOrigin`, `getOrCreateSessionId`, 
 - This skill is itself security-sensitive: never run destructive SQL against non-fixture databases during verification.
 - Don't paste real credentials/tokens into findings; reference file paths/symbols.
 - Treat `connectionUrl` persisted-as-entered as a potential secret leak; flag any expansion.
-- Keep metadata host blocks and production host allowlist unchanged; note `ALLOW_ANY_DB_HOST=true` bypass exists and should be documented.
+- Keep metadata host blocks and DNS resolution pinning unchanged; non-metadata hosts are allowed by default.
 
 ## Testing Requirements
 

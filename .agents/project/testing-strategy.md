@@ -20,7 +20,7 @@ Formatting: `npm run format` runs `prettier --write "**/*.{ts,tsx}"`; do not run
 ## Config Facts
 
 - `vitest.config.ts`: `environment: "jsdom"`, `globals: true`, `exclude: ["node_modules/**", "tests/e2e/**"]`, `testTimeout: 30_000`, `fileParallelism: false` (integration files share real DB fixtures/global state), alias `@` → repo root. Note the Vite warning about `__dirname` in the config (unsupported native config loader feature); it is a warning, not a failure.
-- `playwright.config.ts`: `testDir: "./tests/e2e"`, `timeout: 60_000`, `expect.timeout: 15_000`, `baseURL: "http://127.0.0.1:3000"`, headless, webServer command hardcoded to `/home/farhan/.bun/bin/bun run start -- -p 3000`, `reuseExistingServer: false`, with env `ALLOWED_DB_HOSTS=127.0.0.1,localhost` and `DATAGRIP_DEPLOYMENT_MODE=single-instance`. This path is machine-specific; on another machine the E2E webServer block must be adapted (without silently changing app behavior). The build must be regenerated before E2E when app code changes.
+- `playwright.config.ts`: `testDir: "./tests/e2e"`, `timeout: 60_000`, `expect.timeout: 15_000`, `baseURL: "http://127.0.0.1:3000"`, headless, webServer command hardcoded to `/home/farhan/.bun/bin/bun run start -- -p 3000`, `reuseExistingServer: false`, with env `DATAGRIP_DEPLOYMENT_MODE=single-instance`. This path is machine-specific; on another machine the E2E webServer block must be adapted (without silently changing app behavior). The build must be regenerated before E2E when app code changes.
 - `tests/e2e/datagrip.spec.ts` is the original happy-path test: empty state → create PostgreSQL 18 connection (`E2E PostgreSQL 18`, host `127.0.0.1`, port `54329`, db `dg_main`, user `dg_test`, pass `dg_test_password`) → verify explorer → Manage Databases → Apply → Increase Editor Font Size to 14px → switch theme to Dracula → reload and verify persistence. It relies on specific accessible names/ids listed in [`ui-architecture.md`](./ui-architecture.md); preserve them.
 - Do not run `bun run lint` concurrently with Playwright: Playwright clears `test-results/`, which can race ESLint scanning the directory. Run checks sequentially or wait for E2E to finish.
 
@@ -49,8 +49,8 @@ Nineteen tests in jsdom covering:
 9. CSRF rejects cross-origin, cross-scheme, cross-site (`Sec-Fetch-Site`), comma/invalid Host, and missing Host.
 10. Host policy blocks loopback/private/link-local/multicast/CGNAT/documentation/unreserved and IPv6 ULA/link-local/multicast/NAT64/6to4/IPv4-mapped literal ranges by default.
 11. Metadata endpoints (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) remain blocked even when explicitly allowlisted.
-12. Private/loopback hosts allowed only with explicit `ALLOWED_DB_HOSTS`; public IPs allowed in non-production; unallowlisted private IPs still rejected.
-13. Production requires `ALLOWED_DB_HOSTS` for public hosts.
+12. Public, private, and loopback hosts allowed without allowlist env vars; metadata endpoints remain blocked.
+13. Production allows public and private hosts while keeping metadata endpoints blocked.
 14. DNS resolution validates all answers, rejects mixed public/private answers and metadata/loopback answers, and returns a pinned validated address/family.
 15. Allowlisted `localhost` resolves both families, validates both, and pins IPv4 preferentially.
 16. Unsupported multi-instance deployment topology fails closed; default/single is accepted.
@@ -106,7 +106,7 @@ Helpers in `phase9-ui.spec.ts` use clipboard paste for multiline SQL because Mon
 
 ## Performance Benchmark — `scripts/phase9-benchmark.ts`
 
-Run after `bun run build` with PG fixture up and port 3100 free: `bun scripts/phase9-benchmark.ts`. It seeds `p9_bench_rows` with 500,000 rows, starts a production server on port 3100 with `ALLOWED_DB_HOSTS=127.0.0.1,localhost` and `DATAGRIP_DEPLOYMENT_MODE=single-instance`, drives fresh Chromium contexts per row count (2,000/50,000/100,000/500,000), and writes `PHASE_9_PERFORMANCE_RESULTS.json`.
+Run after `bun run build` with PG fixture up and port 3100 free: `bun scripts/phase9-benchmark.ts`. It seeds `p9_bench_rows` with 500,000 rows, starts a production server on port 3100 with `DATAGRIP_DEPLOYMENT_MODE=single-instance`, drives fresh Chromium contexts per row count (2,000/50,000/100,000/500,000), and writes `PHASE_9_PERFORMANCE_RESULTS.json`.
 
 Measured: backend `result.executionTimeMs`, raw response bytes (Resource Timing `decodedBodySize`), encoded bytes, fetch/JSON parse/render timings, CDP JS heap (`Runtime.getHeapUsage`) before/after forced GC, Next Page latency (50-row page), UI Stop click-to-idle, and backend cancel API ack/settle/truthfulness. It does not measure server RSS/CPU or browser metrics outside CDP JS heap; report only observed values.
 
