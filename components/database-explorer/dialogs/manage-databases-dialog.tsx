@@ -228,10 +228,9 @@ export function ManageDatabasesDialog() {
                 const checked = draftSelected.includes(db.name);
                 const cbId = `manage-db-item-${db.name}`;
                 return (
-                  <label
+                  <div
                     key={db.name}
-                    htmlFor={cbId}
-                    className="hover:bg-ide-hover flex cursor-pointer items-center justify-between px-2.5 py-1.5 transition-colors"
+                    className="hover:bg-ide-hover flex items-center justify-between px-2.5 py-1.5 transition-colors"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <Checkbox
@@ -240,9 +239,12 @@ export function ManageDatabasesDialog() {
                         onCheckedChange={(v) => toggleOne(db.name, Boolean(v))}
                       />
                       <Database className="size-3.5 shrink-0 text-[#57965C]" />
-                      <span className="text-foreground truncate font-mono text-xs">
+                      <label
+                        htmlFor={cbId}
+                        className="text-foreground cursor-pointer truncate font-mono text-xs"
+                      >
                         {db.name}
-                      </span>
+                      </label>
                       {isDefault && (
                         <Badge
                           variant="secondary"
@@ -264,7 +266,7 @@ export function ManageDatabasesDialog() {
                       <span>{db.owner}</span>
                       <span>{db.encoding}</span>
                     </div>
-                  </label>
+                  </div>
                 );
               })}
             </div>

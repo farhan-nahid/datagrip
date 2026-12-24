@@ -157,6 +157,7 @@ export function DatabaseExplorer() {
                 <Button
                   variant="ghost"
                   size="icon-xs"
+                  aria-label="New Data Source"
                   onClick={() => openConnectionDialog(null)}
                   className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
                 />
@@ -173,6 +174,7 @@ export function DatabaseExplorer() {
                 <Button
                   variant="ghost"
                   size="icon-xs"
+                  aria-label="New Query Console"
                   onClick={() => openNewConsole()}
                   className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
                 />
@@ -207,6 +209,7 @@ export function DatabaseExplorer() {
                 <Button
                   variant="ghost"
                   size="icon-xs"
+                  aria-label="Refresh & Synchronize"
                   onClick={() => void handleRefreshAll()}
                   className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
                 />
@@ -223,6 +226,7 @@ export function DatabaseExplorer() {
                 <Button
                   variant="ghost"
                   size="icon-xs"
+                  aria-label="Filter Databases & Objects"
                   onClick={() => setShowSearch((v) => !v)}
                   className={cn(
                     "text-muted-foreground hover:text-foreground size-5 rounded-[3px]",
@@ -242,6 +246,7 @@ export function DatabaseExplorer() {
                 <Button
                   variant="ghost"
                   size="icon-xs"
+                  aria-label="Collapse All"
                   onClick={collapseAll}
                   className="text-muted-foreground hover:text-foreground size-5 rounded-[3px]"
                 />
@@ -301,220 +306,228 @@ export function DatabaseExplorer() {
                 Add Data Source
               </Button>
             </div>
-          ) : null}
+          ) : (
+            <div role="tree" aria-label="Database Objects">
+              {connections.map((conn) => {
+                const connExpanded = Boolean(expandedIds[conn.id]);
+                const hiddenSet = new Set(conn.hiddenDatabases ?? []);
+                const visibleDbs = conn.databases.filter((db) => {
+                  if (hiddenSet.has(db.name)) return false;
+                  if (!query) return true;
+                  return (
+                    db.name.toLowerCase().includes(query) ||
+                    db.schemas.some(
+                      (s) =>
+                        s.name.toLowerCase().includes(query) ||
+                        s.tables.some((t) => t.name.toLowerCase().includes(query)),
+                    )
+                  );
+                });
 
-          {connections.map((conn) => {
-            const connExpanded = Boolean(expandedIds[conn.id]);
-            const hiddenSet = new Set(conn.hiddenDatabases ?? []);
-            const visibleDbs = conn.databases.filter((db) => {
-              if (hiddenSet.has(db.name)) return false;
-              if (!query) return true;
-              return (
-                db.name.toLowerCase().includes(query) ||
-                db.schemas.some(
-                  (s) =>
-                    s.name.toLowerCase().includes(query) ||
-                    s.tables.some((t) => t.name.toLowerCase().includes(query)),
-                )
-              );
-            });
-
-            return (
-              <div key={conn.id}>
-                <DatabaseContextMenu
-                  target={{
-                    nodeType: "datasource",
-                    connection: conn,
-                    objectName: conn.name,
-                  }}
-                >
-                  <TreeRow
-                    depth={0}
-                    expanded={connExpanded}
-                    hasChildren
-                    selected={isSelected("connection", conn.id)}
-                    onToggle={() => toggleNode(conn.id)}
-                    onClick={() => {
-                      setSelectedNode({ type: "connection", connectionId: conn.id });
-                      setActiveConnection(conn.id);
-                    }}
-                    icon={
-                      <div className="relative flex items-center">
-                        <EngineIcon engine={conn.engine} />
-                        <span
-                          className={cn(
-                            "ring-ide-panel absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1",
-                            conn.status === "connected"
-                              ? "bg-ide-green"
-                              : "bg-muted-foreground",
-                          )}
-                        />
-                      </div>
-                    }
-                    label={conn.name}
-                    badgeSlot={
-                      <DatabaseSelectorPopover
-                        connection={conn}
-                        visibleCount={visibleDbs.length}
-                        totalCount={conn.totalDatabasesCount ?? conn.databases.length}
-                      />
-                    }
-                  />
-                </DatabaseContextMenu>
-
-                {connExpanded && (
-                  <div>
-                    {visibleDbs.length === 0 && (
-                      <div className="text-muted-foreground flex flex-col items-start gap-1.5 py-2 pr-3 pl-8 text-[11px]">
-                        <span>No databases selected.</span>
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() => openManageDatabasesDialog(conn.id)}
-                          className="h-5.5 gap-1 rounded-[3px] px-2 text-[11px]"
-                        >
-                          <SlidersHorizontal className="size-3" />
-                          Manage Databases
-                        </Button>
-                      </div>
-                    )}
-
-                    {visibleDbs.map((db) => {
-                      const dbExpanded = Boolean(expandedIds[db.id]);
-                      const schemasExpanded = Boolean(expandedIds[`${db.id}:schemas`]);
-
-                      return (
-                        <div key={db.id}>
-                          <DatabaseContextMenu
-                            target={{
-                              nodeType: "database",
-                              connection: conn,
-                              database: db.name,
-                              objectName: db.name,
-                            }}
-                          >
-                            <TreeRow
-                              depth={1}
-                              expanded={dbExpanded}
-                              hasChildren
-                              loading={db.isLoading}
-                              selected={isSelected(
-                                "database",
-                                conn.id,
-                                db.name,
-                                undefined,
-                                db.name,
+                return (
+                  <div key={conn.id}>
+                    <DatabaseContextMenu
+                      target={{
+                        nodeType: "datasource",
+                        connection: conn,
+                        objectName: conn.name,
+                      }}
+                    >
+                      <TreeRow
+                        depth={0}
+                        expanded={connExpanded}
+                        hasChildren
+                        selected={isSelected("connection", conn.id)}
+                        onToggle={() => toggleNode(conn.id)}
+                        onClick={() => {
+                          setSelectedNode({ type: "connection", connectionId: conn.id });
+                          setActiveConnection(conn.id);
+                        }}
+                        icon={
+                          <div className="relative flex items-center">
+                            <EngineIcon engine={conn.engine} />
+                            <span
+                              className={cn(
+                                "ring-ide-panel absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1",
+                                conn.status === "connected"
+                                  ? "bg-ide-green"
+                                  : "bg-muted-foreground",
                               )}
-                              onToggle={() => void handleToggleDatabase(conn, db)}
-                              onClick={() => {
-                                setSelectedNode({
-                                  type: "database",
-                                  connectionId: conn.id,
+                            />
+                          </div>
+                        }
+                        label={conn.name}
+                        badgeSlot={
+                          <DatabaseSelectorPopover
+                            connection={conn}
+                            visibleCount={visibleDbs.length}
+                            totalCount={conn.totalDatabasesCount ?? conn.databases.length}
+                          />
+                        }
+                      />
+                    </DatabaseContextMenu>
+
+                    {connExpanded && (
+                      <div>
+                        {visibleDbs.length === 0 && (
+                          <div className="text-muted-foreground flex flex-col items-start gap-1.5 py-2 pr-3 pl-8 text-[11px]">
+                            <span>No databases selected.</span>
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => openManageDatabasesDialog(conn.id)}
+                              className="h-5.5 gap-1 rounded-[3px] px-2 text-[11px]"
+                            >
+                              <SlidersHorizontal className="size-3" />
+                              Manage Databases
+                            </Button>
+                          </div>
+                        )}
+
+                        {visibleDbs.map((db) => {
+                          const dbExpanded = Boolean(expandedIds[db.id]);
+                          const schemasExpanded = Boolean(
+                            expandedIds[`${db.id}:schemas`],
+                          );
+
+                          return (
+                            <div key={db.id}>
+                              <DatabaseContextMenu
+                                target={{
+                                  nodeType: "database",
+                                  connection: conn,
                                   database: db.name,
                                   objectName: db.name,
-                                });
-                                setActiveConnection(conn.id, db.name);
-                              }}
-                              icon={<DbObjectIcon kind="database" />}
-                              label={db.name}
-                              badge={
-                                db.schemas.length > 0
-                                  ? `${db.schemas.length}`
-                                  : db.isTemplate
-                                    ? "template"
-                                    : undefined
-                              }
-                            />
-                          </DatabaseContextMenu>
-
-                          {dbExpanded && (
-                            <div>
-                              {/* Schemas (or direct tables if schemas loaded) */}
-                              {db.schemas.map((sch) => (
-                                <SchemaBranch
-                                  key={sch.id}
-                                  conn={conn}
-                                  db={db}
-                                  schema={sch}
-                                  query={query}
-                                  tableRows={tableRows}
-                                  expandedIds={expandedIds}
-                                  isSelected={isSelected}
-                                  onToggleSchema={() =>
-                                    void handleToggleSchema(conn, db, sch)
+                                }}
+                              >
+                                <TreeRow
+                                  depth={1}
+                                  expanded={dbExpanded}
+                                  hasChildren
+                                  loading={db.isLoading}
+                                  selected={isSelected(
+                                    "database",
+                                    conn.id,
+                                    db.name,
+                                    undefined,
+                                    db.name,
+                                  )}
+                                  onToggle={() => void handleToggleDatabase(conn, db)}
+                                  onClick={() => {
+                                    setSelectedNode({
+                                      type: "database",
+                                      connectionId: conn.id,
+                                      database: db.name,
+                                      objectName: db.name,
+                                    });
+                                    setActiveConnection(conn.id, db.name);
+                                  }}
+                                  icon={<DbObjectIcon kind="database" />}
+                                  label={db.name}
+                                  badge={
+                                    db.schemas.length > 0
+                                      ? `${db.schemas.length}`
+                                      : db.isTemplate
+                                        ? "template"
+                                        : undefined
                                   }
-                                  onToggleFolder={(id) => toggleNode(id)}
-                                  onToggleTable={(tbl) =>
-                                    void handleToggleTable(conn, db, sch, tbl)
-                                  }
-                                  onSelect={setSelectedNode}
-                                  onOpenTable={(tbl) =>
-                                    openTableTab(conn.id, db.name, sch.name, tbl.name)
-                                  }
-                                  onViewDdl={(title, ddl) => openDdlDialog(title, ddl)}
                                 />
-                              ))}
+                              </DatabaseContextMenu>
 
-                              {!db.isLoading &&
-                                db.schemasLoaded &&
-                                db.schemas.length === 0 && (
-                                  <div className="text-muted-foreground py-1 pl-10 text-[11px] italic">
-                                    No schemas found
-                                  </div>
-                                )}
+                              {dbExpanded && (
+                                <div>
+                                  {/* Schemas (or direct tables if schemas loaded) */}
+                                  {db.schemas.map((sch) => (
+                                    <SchemaBranch
+                                      key={sch.id}
+                                      conn={conn}
+                                      db={db}
+                                      schema={sch}
+                                      query={query}
+                                      tableRows={tableRows}
+                                      expandedIds={expandedIds}
+                                      isSelected={isSelected}
+                                      onToggleSchema={() =>
+                                        void handleToggleSchema(conn, db, sch)
+                                      }
+                                      onToggleFolder={(id) => toggleNode(id)}
+                                      onToggleTable={(tbl) =>
+                                        void handleToggleTable(conn, db, sch, tbl)
+                                      }
+                                      onSelect={setSelectedNode}
+                                      onOpenTable={(tbl) =>
+                                        openTableTab(conn.id, db.name, sch.name, tbl.name)
+                                      }
+                                      onViewDdl={(title, ddl) =>
+                                        openDdlDialog(title, ddl)
+                                      }
+                                    />
+                                  ))}
 
-                              {/* Extensions folder */}
-                              {db.extensions && db.extensions.length > 0 && (
-                                <>
-                                  <TreeRow
-                                    depth={2}
-                                    expanded={schemasExpanded}
-                                    hasChildren
-                                    onToggle={() => toggleNode(`${db.id}:extensions`)}
-                                    onClick={() => toggleNode(`${db.id}:extensions`)}
-                                    icon={
-                                      <DbObjectIcon
-                                        kind="folder"
-                                        open={Boolean(expandedIds[`${db.id}:extensions`])}
-                                      />
-                                    }
-                                    label="Extensions"
-                                    badge={String(db.extensions.length)}
-                                  />
-                                  {expandedIds[`${db.id}:extensions`] &&
-                                    db.extensions.map((ext) => (
+                                  {!db.isLoading &&
+                                    db.schemasLoaded &&
+                                    db.schemas.length === 0 && (
+                                      <div className="text-muted-foreground py-1 pl-10 text-[11px] italic">
+                                        No schemas found
+                                      </div>
+                                    )}
+
+                                  {/* Extensions folder */}
+                                  {db.extensions && db.extensions.length > 0 && (
+                                    <>
                                       <TreeRow
-                                        key={ext.name}
-                                        depth={3}
-                                        hasChildren={false}
-                                        icon={<DbObjectIcon kind="extension" />}
-                                        label={ext.name}
-                                        badge={ext.version}
+                                        depth={2}
+                                        expanded={schemasExpanded}
+                                        hasChildren
+                                        onToggle={() => toggleNode(`${db.id}:extensions`)}
+                                        onClick={() => toggleNode(`${db.id}:extensions`)}
+                                        icon={
+                                          <DbObjectIcon
+                                            kind="folder"
+                                            open={Boolean(
+                                              expandedIds[`${db.id}:extensions`],
+                                            )}
+                                          />
+                                        }
+                                        label="Extensions"
+                                        badge={String(db.extensions.length)}
                                       />
-                                    ))}
-                                </>
+                                      {expandedIds[`${db.id}:extensions`] &&
+                                        db.extensions.map((ext) => (
+                                          <TreeRow
+                                            key={ext.name}
+                                            depth={3}
+                                            hasChildren={false}
+                                            icon={<DbObjectIcon kind="extension" />}
+                                            label={ext.name}
+                                            badge={ext.version}
+                                          />
+                                        ))}
+                                    </>
+                                  )}
+                                </div>
                               )}
                             </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                          );
+                        })}
 
-                    {/* Server Objects */}
-                    <TreeRow
-                      depth={1}
-                      hasChildren={false}
-                      icon={
-                        <Server className="text-muted-foreground size-3.5 shrink-0" />
-                      }
-                      label="Server Objects"
-                      badge={conn.version?.split(" ")[0]}
-                    />
+                        {/* Server Objects */}
+                        <TreeRow
+                          depth={1}
+                          hasChildren={false}
+                          icon={
+                            <Server className="text-muted-foreground size-3.5 shrink-0" />
+                          }
+                          label="Server Objects"
+                          badge={conn.version?.split(" ")[0]}
+                        />
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          )}
         </div>
       </ScrollArea>
     </div>
@@ -988,6 +1001,7 @@ function TreeRow({
       <div className="flex min-w-0 items-center gap-1">
         <button
           type="button"
+          aria-label={expanded ? `Collapse ${label}` : `Expand ${label}`}
           onClick={(e) => {
             e.stopPropagation();
             onToggle?.();

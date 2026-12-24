@@ -252,7 +252,10 @@ export function ConnectionDialog() {
                   }
                 }}
               >
-                <SelectTrigger className="bg-ide-surface h-7 rounded-[3px] text-xs">
+                <SelectTrigger
+                  aria-label="Driver / Engine"
+                  className="bg-ide-surface h-7 rounded-[3px] text-xs"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -313,7 +316,10 @@ export function ConnectionDialog() {
                   if (val) form.setValue("sslMode", val as SslMode);
                 }}
               >
-                <SelectTrigger className="bg-ide-surface h-7 rounded-[3px] text-xs">
+                <SelectTrigger
+                  aria-label="Driver / Engine"
+                  className="bg-ide-surface h-7 rounded-[3px] text-xs"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -389,6 +395,7 @@ export function ConnectionDialog() {
                   <button
                     key={swatch}
                     type="button"
+                    aria-label={`Select color ${swatch}`}
                     onClick={() => form.setValue("color", swatch)}
                     className={`size-4 rounded-full border-2 ${
                       currentColor === swatch

@@ -294,28 +294,33 @@ test.describe("Database UI End-to-End", () => {
     await expect(dialog.getByText("Default").first()).toBeVisible();
 
     const postgresRow = dialog
-      .locator("label")
+      .locator("div")
       .filter({ has: page.getByText("postgres", { exact: true }) })
-      .first();
+      .filter({ has: page.getByRole("checkbox") })
+      .last();
     await expect(postgresRow).toBeVisible();
     await postgresRow.getByRole("checkbox").click();
     await dialog.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(dialog).toBeHidden();
 
-    await expect(page.getByRole("treeitem", { name: /^postgres/ }).first()).toBeVisible();
+    const postgresTreeNode = page
+      .getByRole("treeitem")
+      .filter({ has: page.getByText("postgres", { exact: true }) });
+    await expect(postgresTreeNode.first()).toBeVisible();
     await expect(treeRow(page, "dg_main").first()).toBeVisible();
 
     await page.getByRole("button", { name: "Manage Databases" }).click();
     dialog = page.getByRole("dialog");
     const postgresRowAgain = dialog
-      .locator("label")
+      .locator("div")
       .filter({ has: page.getByText("postgres", { exact: true }) })
-      .first();
+      .filter({ has: page.getByRole("checkbox") })
+      .last();
     await postgresRowAgain.getByRole("checkbox").click();
     await dialog.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(dialog).toBeHidden();
 
-    await expect(page.getByRole("treeitem", { name: /^postgres/ })).toHaveCount(0);
+    await expect(postgresTreeNode).toHaveCount(0);
     await expect(treeRow(page, "dg_main").first()).toBeVisible();
   });
 

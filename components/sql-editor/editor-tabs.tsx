@@ -9,7 +9,11 @@ export function EditorTabs() {
 
   return (
     <div className="border-ide-border bg-ide-panel flex h-8 w-full shrink-0 items-center overflow-x-auto border-b">
-      <div className="flex h-full items-center">
+      <div
+        role="tablist"
+        aria-label="SQL Editor Tabs"
+        className="flex h-full items-center"
+      >
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
           return (

@@ -253,6 +253,7 @@ export function DataGrid({ result }: DataGridProps) {
       header: () => (
         <div className="flex items-center justify-center">
           <Checkbox
+            aria-label="Select all rows"
             checked={
               displayRows.length > 0 &&
               Object.keys(selectedRows).length === displayRows.length
@@ -274,6 +275,7 @@ export function DataGrid({ result }: DataGridProps) {
       cell: ({ row }) => (
         <div className="flex items-center justify-center">
           <Checkbox
+            aria-label={`Select row ${row.index + 1}`}
             checked={Boolean(selectedRows[row.index])}
             onCheckedChange={(checked) => {
               setSelectedRows((prev) => {

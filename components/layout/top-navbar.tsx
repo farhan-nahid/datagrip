@@ -259,7 +259,10 @@ export function TopNavbar() {
             if (val) setActiveConnection(val);
           }}
         >
-          <SelectTrigger className="border-ide-border bg-ide-surface h-6 min-w-[165px] gap-1.5 rounded-[3px] px-2 text-xs">
+          <SelectTrigger
+            aria-label="Select Connection"
+            className="border-ide-border bg-ide-surface h-6 min-w-[165px] gap-1.5 rounded-[3px] px-2 text-xs"
+          >
             <div className="flex items-center gap-1.5 truncate">
               {activeConnection && (
                 <>
@@ -298,7 +301,10 @@ export function TopNavbar() {
             if (val) setActiveSchema(val);
           }}
         >
-          <SelectTrigger className="border-ide-border bg-ide-surface h-6 min-w-[100px] rounded-[3px] px-2 font-mono text-xs">
+          <SelectTrigger
+            aria-label="Select Schema"
+            className="border-ide-border bg-ide-surface h-6 min-w-[100px] rounded-[3px] px-2 font-mono text-xs"
+          >
             <SelectValue placeholder="Schema" />
           </SelectTrigger>
           <SelectContent>
