@@ -4,7 +4,6 @@ import { flexRender } from "@tanstack/react-table";
 import {
   getCoreRowModel,
   getFilteredRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   type LegacyColumnDef,
   useLegacyTable,
@@ -73,7 +72,7 @@ type GridOp =
 
 export function DataGrid({ result }: DataGridProps) {
   const { connections, activeDatabase, loadTableColumns } = useConnectionStore();
-  const { runQuery } = useEditorStore();
+  const { runQuery, loadResultPage, isLoadingPage } = useEditorStore();
   const gridFontSize = usePreferencesStore((s) => s.gridFontSize);
 
   const [baseRows] = React.useState<RowRecord[]>(() => result?.rows ?? []);
@@ -404,8 +403,6 @@ export function DataGrid({ result }: DataGridProps) {
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    initialState: { pagination: { pageIndex: 0, pageSize: 50 } },
   });
 
   if (!result) {
@@ -417,6 +414,14 @@ export function DataGrid({ result }: DataGridProps) {
   }
 
   const selectedIndices = Object.keys(selectedRows).map(Number);
+  const resultOffset = result.offset ?? 0;
+  const resultLimit = result.limit ?? (result.rowCount > 0 ? result.rowCount : 50);
+  const pageNumber = Math.floor(resultOffset / Math.max(resultLimit, 1)) + 1;
+  const hasPendingChanges = operations.length > 0;
+  const canPreviousPage = resultOffset > 0 && !isLoadingPage && !hasPendingChanges;
+  const canNextPage = Boolean(result.hasMore) && !isLoadingPage && !hasPendingChanges;
+  const pageStart = result.rowCount > 0 ? resultOffset + 1 : resultOffset;
+  const pageEnd = resultOffset + result.rowCount;
 
   const handleAddRow = () => {
     const newRow: RowRecord = {};
@@ -509,25 +514,44 @@ export function DataGrid({ result }: DataGridProps) {
           <Button
             variant="ghost"
             size="icon-xs"
-            disabled={!table.getCanPreviousPage()}
-            onClick={() => table.previousPage()}
+            disabled={!canPreviousPage}
+            onClick={() => void loadResultPage(Math.max(0, resultOffset - resultLimit))}
             aria-label="Previous Page"
             className="size-5 rounded-[3px]"
           >
             <ChevronLeft className="size-3.5" />
           </Button>
-          <span className="text-muted-foreground font-mono text-[11px]">
-            {displayRows.length} rows
+          <span
+            className="text-muted-foreground font-mono text-[11px]"
+            aria-live="polite"
+          >
+            {result.paginated
+              ? result.rowCount > 0
+                ? `Rows ${pageStart}-${pageEnd} (page ${pageNumber})`
+                : `No rows on page ${pageNumber}`
+              : `${displayRows.length} rows`}
           </span>
+          {result.hasMore && (
+            <span
+              className="text-ide-amber text-[10px]"
+              title="Additional rows exist on the database server"
+            >
+              truncated · more available
+            </span>
+          )}
           <Button
             variant="ghost"
             size="icon-xs"
-            disabled={!table.getCanNextPage()}
-            onClick={() => table.nextPage()}
+            disabled={!canNextPage}
+            onClick={() => void loadResultPage(resultOffset + resultLimit)}
             aria-label="Next Page"
             className="size-5 rounded-[3px]"
           >
-            <ChevronRight className="size-3.5" />
+            {isLoadingPage ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <ChevronRight className="size-3.5" />
+            )}
           </Button>
 
           <div className="bg-ide-border mx-1 h-3.5 w-px" />

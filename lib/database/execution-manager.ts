@@ -5,8 +5,15 @@ import {
   quotePgIdent,
   type ServerConnectionConfig,
 } from "@/lib/database/adapters/database-adapter";
+import { rowToRecord } from "@/lib/database/adapters/row-mapping";
 import { getMysqlPool, getPgPool } from "@/lib/database/connection-manager";
-import type { CellValue, RowRecord } from "@/types/database";
+import {
+  applyResultPagination,
+  type ResolvedQueryPage,
+  resolveQueryPage,
+  wrapSqlForPagination,
+} from "@/lib/database/query-pagination";
+import type { RowRecord } from "@/types/database";
 
 export const TRANSACTION_MAX_IDLE_MS = 10 * 60 * 1000;
 
@@ -57,29 +64,6 @@ const execStore: GlobalExecutionStore = globalForExec.__datagripExecStore ?? {
 };
 if (!globalForExec.__datagripExecStore) {
   globalForExec.__datagripExecStore = execStore;
-}
-
-function toCellValue(val: unknown): CellValue {
-  if (val === null || val === undefined) return null;
-  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean")
-    return val;
-  if (typeof val === "bigint") return val.toString();
-  if (Buffer.isBuffer(val)) return `0x${val.toString("hex")}`;
-  if (val instanceof Uint8Array) return `0x${Buffer.from(val).toString("hex")}`;
-  if (val instanceof Date) return val.toISOString();
-  try {
-    return JSON.stringify(val);
-  } catch {
-    return String(val);
-  }
-}
-
-function rowToRecord(row: Record<string, unknown>): RowRecord {
-  const mapped: RowRecord = {};
-  for (const [k, v] of Object.entries(row)) {
-    mapped[k] = toCellValue(v);
-  }
-  return mapped;
 }
 
 function isConnectionLossError(
@@ -299,6 +283,8 @@ export async function executeManagedQuery(params: {
   executionId?: string;
   transactionId?: string;
   timeoutMs?: number;
+  limit?: number;
+  offset?: number;
 }): Promise<BackendQueryResult & { cancelled?: boolean }> {
   const {
     config,
@@ -309,7 +295,10 @@ export async function executeManagedQuery(params: {
     executionId,
     transactionId,
     timeoutMs,
+    limit,
+    offset,
   } = params;
+  const page = resolveQueryPage(limit, offset);
 
   // If running inside an active pinned transaction
   if (transactionId) {
@@ -322,13 +311,14 @@ export async function executeManagedQuery(params: {
     ) {
       throw new Error("Transaction is not active or unauthorized.");
     }
-    return runOnPinnedTransaction(tx, sessionId, sql, executionId, timeoutMs);
+    return runOnPinnedTransaction(tx, sessionId, sql, executionId, timeoutMs, page);
   }
 
   const execId =
     executionId || `exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
   if (config.engine === "postgresql") {
+    const prepared = wrapSqlForPagination(sql, "postgresql", page.limit + 1, page.offset);
     const pool = getPgPool(config, database || config.database || "postgres");
     const client = await pool.connect();
     const start = performance.now();
@@ -380,7 +370,9 @@ export async function executeManagedQuery(params: {
       let res: Parameters<typeof formatPgResult>[0] | undefined;
       let queryError: unknown;
       try {
-        res = await client.query(sql);
+        res = prepared.wrapped
+          ? await client.query(prepared.sql, prepared.params)
+          : await client.query(sql);
       } catch (err) {
         queryError = err;
       }
@@ -405,7 +397,7 @@ export async function executeManagedQuery(params: {
         }
         throw queryError;
       }
-      return formatPgResult(res!, start);
+      return applyResultPagination(formatPgResult(res!, start), page, prepared.wrapped);
     } catch (err) {
       if (isConnectionLossError(err, "postgresql")) destroyClient = true;
       if (entry?.cancelled) throw new Error("Query cancelled by user.");
@@ -425,6 +417,12 @@ export async function executeManagedQuery(params: {
   }
 
   if (config.engine === "mysql" || config.engine === "mariadb") {
+    const prepared = wrapSqlForPagination(
+      sql,
+      config.engine,
+      page.limit + 1,
+      page.offset,
+    );
     const pool = getMysqlPool(config, database);
     const conn = await pool.getConnection();
     const start = performance.now();
@@ -462,7 +460,9 @@ export async function executeManagedQuery(params: {
       let fields: Array<{ name: string }> | undefined;
       let queryError: unknown;
       try {
-        [rawRows, fields] = await conn.query(sql);
+        [rawRows, fields] = await (prepared.wrapped
+          ? conn.query(prepared.sql, prepared.params)
+          : conn.query(sql));
       } catch (err) {
         queryError = err;
       }
@@ -487,7 +487,11 @@ export async function executeManagedQuery(params: {
         }
         throw queryError;
       }
-      return formatMysqlResult(rawRows, fields, start);
+      return applyResultPagination(
+        formatMysqlResult(rawRows, fields, start),
+        page,
+        prepared.wrapped,
+      );
     } catch (err) {
       if (isConnectionLossError(err, config.engine)) destroyConn = true;
       if (entry?.cancelled) throw new Error("Query cancelled by user.");
@@ -585,14 +589,16 @@ async function runOnPinnedTransaction(
   tx: ManagedTransaction,
   sessionId: string,
   sql: string,
-  executionId?: string,
-  timeoutMs?: number,
+  executionId: string | undefined,
+  timeoutMs: number | undefined,
+  page: ResolvedQueryPage,
 ): Promise<BackendQueryResult> {
   const execId =
     executionId || `tx-exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const start = performance.now();
 
   if (tx.engine === "postgresql" && tx.pgClient) {
+    const prepared = wrapSqlForPagination(sql, "postgresql", page.limit + 1, page.offset);
     const client = tx.pgClient;
     const entry: ActiveQueryEntry = {
       executionId: execId,
@@ -620,7 +626,9 @@ async function runOnPinnedTransaction(
         await client.query("SELECT set_config('statement_timeout', $1, true)", [
           effectiveTimeout,
         ]);
-        res = await client.query(sql);
+        res = prepared.wrapped
+          ? await client.query(prepared.sql, prepared.params)
+          : await client.query(sql);
       } catch (err) {
         queryError = err;
       }
@@ -646,7 +654,11 @@ async function runOnPinnedTransaction(
         }
         throw queryError;
       }
-      return formatPgResult(res!, start, "tx active");
+      return applyResultPagination(
+        formatPgResult(res!, start, "tx active"),
+        page,
+        prepared.wrapped,
+      );
     } finally {
       execStore.activeQueries.delete(execId);
       touchManagedTransaction(tx);
@@ -654,6 +666,7 @@ async function runOnPinnedTransaction(
   }
 
   if ((tx.engine === "mysql" || tx.engine === "mariadb") && tx.mysqlConn) {
+    const prepared = wrapSqlForPagination(sql, tx.engine, page.limit + 1, page.offset);
     const conn = tx.mysqlConn;
     const timeoutVar = mysqlTimeoutVariable(tx.engine);
     const entry: ActiveQueryEntry = {
@@ -681,7 +694,9 @@ async function runOnPinnedTransaction(
             `SET SESSION ${timeoutVar} = ${normalizeMysqlTimeoutForRestore(tx.baseMysqlTimeout)}`,
           );
         }
-        [rawRows, fields] = await conn.query(sql);
+        [rawRows, fields] = await (prepared.wrapped
+          ? conn.query(prepared.sql, prepared.params)
+          : conn.query(sql));
       } catch (err) {
         queryError = err;
       }
@@ -709,7 +724,11 @@ async function runOnPinnedTransaction(
         }
         throw queryError;
       }
-      return formatMysqlResult(rawRows, fields, start, "tx active");
+      return applyResultPagination(
+        formatMysqlResult(rawRows, fields, start, "tx active"),
+        page,
+        prepared.wrapped,
+      );
     } finally {
       execStore.activeQueries.delete(execId);
       if (!txDestroyed && tx.baseMysqlTimeout !== undefined) {

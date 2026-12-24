@@ -319,6 +319,7 @@ export function TopNavbar() {
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label="Run Query"
                 onClick={() => runQuery()}
                 className="text-ide-green hover:bg-ide-hover hover:text-ide-green h-6 w-7 rounded-[3px]"
               />
@@ -443,6 +444,7 @@ export function TopNavbar() {
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label="Search Everywhere"
                 onClick={() => setSearchEverywhereOpen(true)}
                 className="text-muted-foreground hover:bg-ide-hover hover:text-foreground h-6 w-6 rounded-[3px]"
               />
@@ -459,6 +461,7 @@ export function TopNavbar() {
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label="Command Palette"
                 onClick={() => setCommandPaletteOpen(true)}
                 className="text-muted-foreground hover:bg-ide-hover hover:text-foreground h-6 w-6 rounded-[3px]"
               />
@@ -474,6 +477,7 @@ export function TopNavbar() {
           <DropdownMenuTrigger
             className="text-muted-foreground hover:bg-ide-hover hover:text-foreground flex h-6 w-6 items-center justify-center rounded-[3px]"
             title="Select Theme"
+            aria-label="Select Theme"
           >
             <Palette className="size-3.5" />
           </DropdownMenuTrigger>
@@ -497,6 +501,7 @@ export function TopNavbar() {
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label="Settings / Preferences"
                 onClick={() => setSettingsDialogOpen(true)}
                 className="text-muted-foreground hover:bg-ide-hover hover:text-foreground h-6 w-6 rounded-[3px]"
               />
@@ -508,7 +513,10 @@ export function TopNavbar() {
         </Tooltip>
 
         <DropdownMenu>
-          <DropdownMenuTrigger className="bg-ide-accent/20 text-ide-accent hover:bg-ide-accent/30 ml-0.5 flex size-6 items-center justify-center rounded-full">
+          <DropdownMenuTrigger
+            aria-label="Account menu"
+            className="bg-ide-accent/20 text-ide-accent hover:bg-ide-accent/30 ml-0.5 flex size-6 items-center justify-center rounded-full"
+          >
             <User className="size-3.5" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">

@@ -178,6 +178,11 @@ export interface QueryResult {
   tableName?: string;
   affectedRows?: number;
   statusMessage?: string;
+  limit?: number;
+  offset?: number;
+  hasMore?: boolean;
+  truncated?: boolean;
+  paginated?: boolean;
 }
 
 export interface ExplainPlanNode {

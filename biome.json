@@ -8,6 +8,7 @@
       "hooks/**/*",
       "lib/**/*",
       "stores/**/*",
+      "scripts/**/*",
       "tests/**/*",
       "types/**/*",
       "*.ts",

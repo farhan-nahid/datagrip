@@ -123,6 +123,11 @@ export interface BackendQueryResult {
   affectedRows?: number;
   executionTimeMs: number;
   statusMessage?: string;
+  limit?: number;
+  offset?: number;
+  hasMore?: boolean;
+  truncated?: boolean;
+  paginated?: boolean;
 }
 
 export interface DatabaseAdapter {

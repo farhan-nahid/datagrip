@@ -25,7 +25,7 @@ All executed security checks below **PASS**. No test in this report was failed, 
 
 ### Unit / security tests — `tests/database-ide.test.ts`
 
-Executed with `bun run test` (Vitest). All tests in this file passed; the 19 total tests are listed in [PHASE_9_INTEGRATION_REPORT.md](./PHASE_9_INTEGRATION_REPORT.md#unit-regression-suite). Security-relevant tests:
+Executed with `bun run test` (Vitest). All tests in this file passed; the 19 total tests are listed in [integration-testing.md](../testing/integration-testing.md#unit-regression-suite). Security-relevant tests:
 
 | ID | Test | Purpose | Expected | Actual | Status | Source |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -53,22 +53,22 @@ Executed with `bun run test` (Vitest). All tests in this file passed; the 19 tot
 | SEC-17 | `blocks Session B from accessing Session A connections and transactions` | Verify server-side ownership enforcement. | `getConnectionConfig` for Session B throws; cross-session transaction code fails. | Connection lookup threw `Unauthorized`; cross-session `commitManagedTransaction` rejected `Unauthorized`; rollback for owner succeeded. | PASS | `tests/integration/db-integration.test.ts`, `lib/database/connection-manager.ts`, `lib/database/execution-manager.ts` |
 | SEC-18 | `blocks SSRF cloud metadata endpoints and sanitizes error credentials` | Verify metadata blocking and secret redaction against real fixture credentials. | Metadata hosts throw; sanitized error omits password. | `169.254.169.254` and `metadata.google.internal` threw; cleaned message did not contain `dg_test_password`. | PASS | `tests/integration/db-integration.test.ts`, `lib/database/host-policy.ts`, `lib/database/api-security.ts` |
 
-### HTTP E2E security tests — `tests/e2e/phase9-api.spec.ts`
+### HTTP E2E security tests — `tests/e2e/database-api.spec.ts`
 
 | ID | Test | Purpose | Expected | Actual | Status | Source |
 | --- | --- | --- | --- | --- | --- | --- |
-| SEC-19 | `rejects missing Origin and cross-origin mutations` | Verify CSRF at real HTTP route boundary. | Missing `Origin` → 400 `Missing Origin`; cross-origin → 400 `Cross-origin`. | Both returned HTTP 400 with matching errors. | PASS | `tests/e2e/phase9-api.spec.ts`, `app/api/db/connections/route.ts`, `lib/database/api-security.ts` |
-| SEC-20 | `blocks cross-session access to connections, queries, cancels, transactions and grid edits` | Verify ownership across all stateful routes. | Session B requests using Session A ids return 403/deny. | Foreign grid-edit, query, discover, transaction/cancel etc. rejected with 403/`Unauthorized`; owner flows succeeded. | PASS | `tests/e2e/phase9-api.spec.ts`, `app/api/db/**/route.ts` |
-| SEC-21 | PostgreSQL/MySQL/MariaDB: `rejects no-PK updates/deletes, invalid columns, and conflicting PKs` | Prevent unsafe/invalid grid mutations before SQL execution. | Insert into no-PK table succeeds; update/delete on no-PK rejected; invalid columns/conflicting PK rejected without partial writes. | All three engines returned 400 with explicit PK/invalid-column/conflict errors; no-PK insert succeeded; no partial mutation observed. | PASS | `tests/e2e/phase9-api.spec.ts`, `app/api/db/grid-edit/route.ts` |
-| SEC-22 | PostgreSQL/MySQL/MariaDB: `detects stale/concurrent modification and rolls back batches` | Prevent silent lost updates and partial stale batches. | Stale update returns 409; mixed valid+stale batch rolls back entirely. | All engines returned 409 for stale update and rolled back batch with no partial write. | PASS | `tests/e2e/phase9-api.spec.ts`, `app/api/db/grid-edit/route.ts` |
-| SEC-23 | `E2E-UI-08` session-isolation portion | Verify different browser session cannot use another session's connection id. | Other context sees empty state; foreign API query returns 403 `Unauthorized`. | Other context showed `No database connections`; foreign query returned 403/`Unauthorized`. | PASS | `tests/e2e/phase9-ui.spec.ts`, `lib/database/api-security.ts` |
+| SEC-19 | `rejects missing Origin and cross-origin mutations` | Verify CSRF at real HTTP route boundary. | Missing `Origin` → 400 `Missing Origin`; cross-origin → 400 `Cross-origin`. | Both returned HTTP 400 with matching errors. | PASS | `tests/e2e/database-api.spec.ts`, `app/api/db/connections/route.ts`, `lib/database/api-security.ts` |
+| SEC-20 | `blocks cross-session access to connections, queries, cancels, transactions and grid edits` | Verify ownership across all stateful routes. | Session B requests using Session A ids return 403/deny. | Foreign grid-edit, query, discover, transaction/cancel etc. rejected with 403/`Unauthorized`; owner flows succeeded. | PASS | `tests/e2e/database-api.spec.ts`, `app/api/db/**/route.ts` |
+| SEC-21 | PostgreSQL/MySQL/MariaDB: `rejects no-PK updates/deletes, invalid columns, and conflicting PKs` | Prevent unsafe/invalid grid mutations before SQL execution. | Insert into no-PK table succeeds; update/delete on no-PK rejected; invalid columns/conflicting PK rejected without partial writes. | All three engines returned 400 with explicit PK/invalid-column/conflict errors; no-PK insert succeeded; no partial mutation observed. | PASS | `tests/e2e/database-api.spec.ts`, `app/api/db/grid-edit/route.ts` |
+| SEC-22 | PostgreSQL/MySQL/MariaDB: `detects stale/concurrent modification and rolls back batches` | Prevent silent lost updates and partial stale batches. | Stale update returns 409; mixed valid+stale batch rolls back entirely. | All engines returned 409 for stale update and rolled back batch with no partial write. | PASS | `tests/e2e/database-api.spec.ts`, `app/api/db/grid-edit/route.ts` |
+| SEC-23 | `E2E-UI-08` session-isolation portion | Verify different browser session cannot use another session's connection id. | Other context sees empty state; foreign API query returns 403 `Unauthorized`. | Other context showed `No database connections`; foreign query returned 403/`Unauthorized`. | PASS | `tests/e2e/database-workflows.spec.ts`, `lib/database/api-security.ts` |
 
 ### Additional grid-edit security/integrity tests (full details in integration and E2E reports)
 
 | ID | Test | Expected / Actual | Status | Source |
 | --- | --- | --- | --- | --- |
-| SEC-24 | Composite-PK CRUD + value coercion (PG/MySQL/MariaDB, `E2E-API-01..03`) | Insert/update/delete/select with composite PK, NULL/JSON/date/timestamp/decimal/binary values all succeeded with expected affected rows. | PASS | `tests/e2e/phase9-api.spec.ts`, `app/api/db/grid-edit/route.ts` |
-| SEC-25 | PG/MySQL/MariaDB timeout/cancel/transaction hardening (`P9-TX-*`, `P9-MY-*`, `P9-MA-*`) | Pooled session timeout/schema restored; cancellation ownership and failures truthful; aborted commit rejected; connection loss cleanup; fake 10-minute rollback verified. | PASS | `tests/integration/phase9-hardening.test.ts`, `lib/database/execution-manager.ts` |
+| SEC-24 | Composite-PK CRUD + value coercion (PG/MySQL/MariaDB, `E2E-API-01..03`) | Insert/update/delete/select with composite PK, NULL/JSON/date/timestamp/decimal/binary values all succeeded with expected affected rows. | PASS | `tests/e2e/database-api.spec.ts`, `app/api/db/grid-edit/route.ts` |
+| SEC-25 | PG/MySQL/MariaDB timeout/cancel/transaction hardening (`P9-TX-*`, `P9-MY-*`, `P9-MA-*`) | Pooled session timeout/schema restored; cancellation ownership and failures truthful; aborted commit rejected; connection loss cleanup; fake 10-minute rollback verified. | PASS | `tests/integration/database-hardening.test.ts`, `lib/database/execution-manager.ts` |
 
 ## Security Test Execution Evidence
 

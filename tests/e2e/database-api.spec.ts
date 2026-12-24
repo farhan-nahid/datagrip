@@ -72,7 +72,7 @@ async function connectSession(
       action: "connect",
       config: {
         id: connectionId,
-        name: `Phase 9 HTTP ${engine.engine} ${connectionId}`,
+        name: `HTTP ${engine.engine} ${connectionId}`,
         engine: engine.engine,
         host: "127.0.0.1",
         port: engine.port,
@@ -203,7 +203,7 @@ async function createGridTables(
   return { table, noPkTable };
 }
 
-test.describe("Phase 9 HTTP Grid Edit Integration", () => {
+test.describe("HTTP Grid Edit Integration", () => {
   for (const engine of ENGINES) {
     test(`${engine.engine}: composite PK insert/update/delete/select and value coercion`, async ({
       playwright,
@@ -599,7 +599,7 @@ test.describe("Phase 9 HTTP Grid Edit Integration", () => {
   }
 });
 
-test.describe("Phase 9 HTTP CSRF and Session Isolation", () => {
+test.describe("HTTP CSRF and Session Isolation", () => {
   test("rejects missing Origin and cross-origin mutations", async ({ playwright }) => {
     const noOrigin = await newSession(playwright, { origin: null });
     const crossOrigin = await newSession(playwright, { origin: "http://evil.example" });

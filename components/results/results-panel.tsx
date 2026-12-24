@@ -127,7 +127,10 @@ export function ResultsPanel() {
       {/* Tab Content */}
       <div className="min-h-0 flex-1">
         {activeBottomTab === "results" && (
-          <DataGrid key={activeResult?.id ?? "empty"} result={activeResult} />
+          <DataGrid
+            key={`${activeResult?.id ?? "empty"}-${activeResult?.offset ?? 0}`}
+            result={activeResult}
+          />
         )}
 
         {activeBottomTab === "output" && (

@@ -32,6 +32,8 @@ export function LeftToolRail() {
             render={
               <button
                 type="button"
+                aria-label="Database Explorer"
+                title="Database Explorer"
                 onClick={toggleExplorer}
                 className={cn(
                   "text-muted-foreground hover:bg-ide-hover hover:text-foreground flex size-6 items-center justify-center rounded-[3px] transition-colors",
@@ -50,6 +52,8 @@ export function LeftToolRail() {
             render={
               <button
                 type="button"
+                aria-label="Services"
+                title="Services"
                 onClick={() => setActiveBottomTab("services")}
                 className="text-muted-foreground hover:bg-ide-hover hover:text-foreground flex size-6 items-center justify-center rounded-[3px] transition-colors"
               />
@@ -67,6 +71,8 @@ export function LeftToolRail() {
             render={
               <button
                 type="button"
+                aria-label="Toggle Results Panel"
+                title="Toggle Results Panel"
                 onClick={toggleResultsPanel}
                 className={cn(
                   "text-muted-foreground hover:bg-ide-hover hover:text-foreground flex size-6 items-center justify-center rounded-[3px] transition-colors",
@@ -107,6 +113,8 @@ export function RightToolRail() {
             render={
               <button
                 type="button"
+                aria-label={item.label}
+                title={item.label}
                 onClick={() => toggleRightToolWindow(item.id)}
                 className={cn(
                   "text-muted-foreground hover:bg-ide-hover hover:text-foreground flex size-6 items-center justify-center rounded-[3px] transition-colors",

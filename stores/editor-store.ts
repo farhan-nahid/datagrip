@@ -24,6 +24,7 @@ interface EditorState {
   tabs: EditorTab[];
   activeTabId: string;
   isExecuting: boolean;
+  isLoadingPage: boolean;
   transactionMode: TransactionMode;
   activeTransactionId: string | null;
   pendingChangesCount: number;
@@ -60,6 +61,7 @@ interface EditorState {
     sqlOverride?: string,
     mode?: "query" | "explain" | "explain_analyze",
   ) => Promise<void>;
+  loadResultPage: (offset: number) => Promise<void>;
   stopExecution: () => Promise<void>;
   clearOutput: () => void;
 }
@@ -70,6 +72,7 @@ export const useEditorStore = create<EditorState>()(
       tabs: INITIAL_TABS,
       activeTabId: INITIAL_TABS[0].id,
       isExecuting: false,
+      isLoadingPage: false,
       transactionMode: "auto",
       activeTransactionId: null,
       pendingChangesCount: 0,
@@ -365,6 +368,7 @@ export const useEditorStore = create<EditorState>()(
       },
 
       runQuery: async (sqlOverride, mode = "query") => {
+        if (get().isExecuting) return;
         const { tabs, activeTabId, transactionMode } = get();
         const activeTab = tabs.find((t) => t.id === activeTabId);
         const connStore = useConnectionStore.getState();
@@ -422,12 +426,13 @@ export const useEditorStore = create<EditorState>()(
         activeAbortController = controller;
         activeExecutionId = executionId;
 
-        set({ isExecuting: true });
+        set({ isExecuting: true, isLoadingPage: false });
 
         const database =
           activeTab?.database || connStore.activeDatabase || connection.database;
         const schema = activeTab?.schema || connStore.activeSchema || "public";
-        const timeoutMs = usePreferencesStore.getState().queryTimeoutMs;
+        const { queryTimeoutMs: timeoutMs, resultPageSize } =
+          usePreferencesStore.getState();
 
         try {
           const res = await fetch("/api/db/query", {
@@ -442,6 +447,8 @@ export const useEditorStore = create<EditorState>()(
               executionId,
               transactionId: txId ?? undefined,
               timeoutMs,
+              limit: resultPageSize,
+              offset: 0,
             }),
           });
           const data = (await res.json()) as {
@@ -454,6 +461,11 @@ export const useEditorStore = create<EditorState>()(
               affectedRows?: number;
               executionTimeMs: number;
               statusMessage?: string;
+              limit?: number;
+              offset?: number;
+              hasMore?: boolean;
+              truncated?: boolean;
+              paginated?: boolean;
             };
           };
 
@@ -526,6 +538,11 @@ export const useEditorStore = create<EditorState>()(
             schema: inferredSchema,
             tableName: inferredTable,
             statusMessage: data.result.statusMessage,
+            limit: data.result.limit,
+            offset: data.result.offset,
+            hasMore: data.result.hasMore,
+            truncated: data.result.truncated,
+            paginated: data.result.paginated,
           };
 
           set((state) => ({
@@ -613,6 +630,184 @@ export const useEditorStore = create<EditorState>()(
         }
       },
 
+      loadResultPage: async (offset) => {
+        const state = get();
+        const result = state.activeResult;
+        if (!result || state.isExecuting) return;
+
+        const connStore = useConnectionStore.getState();
+        const connection = connStore.connections.find(
+          (c) => c.id === result.connectionId,
+        );
+        const activeTab = state.tabs.find((t) => t.id === state.activeTabId);
+        const now = new Date().toLocaleTimeString();
+
+        if (connection?.status !== "connected") {
+          set((prev) => ({
+            messages: [
+              {
+                id: `msg-${Date.now()}`,
+                timestamp: now,
+                level: "warning",
+                source: connection?.name ?? "SQL Editor",
+                message: "Reconnect the data source to load more result rows.",
+              },
+              ...prev.messages,
+            ],
+          }));
+          return;
+        }
+
+        const database =
+          activeTab?.database || connStore.activeDatabase || connection.database;
+        const schema =
+          activeTab?.schema || result.schema || connStore.activeSchema || "public";
+        const txId =
+          state.transactionMode === "manual" ? state.activeTransactionId : null;
+        const { queryTimeoutMs, resultPageSize } = usePreferencesStore.getState();
+        const safeOffset = Math.max(0, Math.floor(offset));
+        const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const controller = new AbortController();
+        activeAbortController = controller;
+        activeExecutionId = executionId;
+
+        set({ isExecuting: true, isLoadingPage: true });
+
+        try {
+          const res = await fetch("/api/db/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              connectionId: connection.id,
+              database,
+              schema,
+              sql: result.query,
+              executionId,
+              transactionId: txId ?? undefined,
+              timeoutMs: queryTimeoutMs,
+              limit: resultPageSize,
+              offset: safeOffset,
+            }),
+          });
+          const data = (await res.json()) as {
+            ok: boolean;
+            error?: string;
+            result?: {
+              columns: { name: string; dataType: string }[];
+              rows: Record<string, string | number | boolean | null>[];
+              rowCount: number;
+              affectedRows?: number;
+              executionTimeMs: number;
+              statusMessage?: string;
+              limit?: number;
+              offset?: number;
+              hasMore?: boolean;
+              truncated?: boolean;
+              paginated?: boolean;
+            };
+          };
+
+          if (activeExecutionId !== executionId) return;
+
+          if (!res.ok || !data.ok || !data.result) {
+            const errMsg = data.error || "Failed to load result page";
+            set((prev) => ({
+              isExecuting: false,
+              isLoadingPage: false,
+              outputLogs: [
+                {
+                  id: `log-${Date.now()}`,
+                  timestamp: now,
+                  connectionName: connection.name,
+                  sql: result.query.replace(/\s+/g, " ").slice(0, 120),
+                  durationMs: 0,
+                  status: "error",
+                  summary: errMsg,
+                },
+                ...prev.outputLogs,
+              ],
+              messages: [
+                {
+                  id: `msg-${Date.now()}`,
+                  timestamp: now,
+                  level: "error",
+                  source: connection.name,
+                  message: errMsg,
+                },
+                ...prev.messages,
+              ],
+            }));
+            return;
+          }
+
+          if (activeExecutionId !== executionId) return;
+
+          const queryResult: QueryResult = {
+            ...result,
+            id: `res-${Date.now()}`,
+            columns: data.result.columns,
+            rows: data.result.rows,
+            rowCount: data.result.rowCount,
+            affectedRows: data.result.affectedRows ?? result.affectedRows,
+            executionTimeMs: data.result.executionTimeMs,
+            statusMessage: data.result.statusMessage ?? result.statusMessage,
+            limit: data.result.limit,
+            offset: data.result.offset,
+            hasMore: data.result.hasMore,
+            truncated: data.result.truncated,
+            paginated: data.result.paginated,
+          };
+
+          set((prev) => ({
+            isExecuting: false,
+            isLoadingPage: false,
+            activeResult: queryResult,
+            tabs: prev.tabs.map((t) =>
+              t.id === state.activeTabId ? { ...t, lastResult: queryResult } : t,
+            ),
+            outputLogs: [
+              {
+                id: `log-${Date.now()}`,
+                timestamp: now,
+                connectionName: connection.name,
+                sql: result.query.replace(/\s+/g, " ").slice(0, 120),
+                durationMs: queryResult.executionTimeMs,
+                status: "success",
+                summary: `Loaded rows ${(queryResult.offset ?? 0) + 1}-${(queryResult.offset ?? 0) + queryResult.rowCount}${queryResult.hasMore ? " (more rows available)" : ""}`,
+              },
+              ...prev.outputLogs,
+            ],
+          }));
+        } catch (err) {
+          const isAbort = err instanceof DOMException && err.name === "AbortError";
+          const errMsg = isAbort
+            ? "Query cancelled by user."
+            : err instanceof Error
+              ? err.message
+              : "Network error";
+          set((prev) => ({
+            isExecuting: false,
+            isLoadingPage: false,
+            messages: [
+              {
+                id: `msg-${Date.now()}`,
+                timestamp: now,
+                level: isAbort ? "warning" : "error",
+                source: connection.name,
+                message: errMsg,
+              },
+              ...prev.messages,
+            ],
+          }));
+        } finally {
+          if (activeExecutionId === executionId) {
+            activeAbortController = null;
+            activeExecutionId = null;
+          }
+        }
+      },
+
       stopExecution: async () => {
         const execId = activeExecutionId;
         if (activeAbortController) {
@@ -620,7 +815,7 @@ export const useEditorStore = create<EditorState>()(
           activeAbortController = null;
         }
         activeExecutionId = null;
-        set({ isExecuting: false });
+        set({ isExecuting: false, isLoadingPage: false });
         if (execId) {
           await fetch("/api/db/query/cancel", {
             method: "POST",

@@ -39,5 +39,5 @@ pnpm-debug.log*
 next-env.d.ts
 
 # others
-scripts
-test-results
+/test-results
+/playwright-report

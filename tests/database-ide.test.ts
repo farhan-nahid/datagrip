@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { quoteMysqlIdent, quotePgIdent } from "@/lib/database/adapters/database-adapter";
+import {
+  type BackendQueryResult,
+  quoteMysqlIdent,
+  quotePgIdent,
+} from "@/lib/database/adapters/database-adapter";
 import {
   connectionActionSchema,
   queryRequestSchema,
@@ -9,6 +13,11 @@ import {
 import { assertSupportedDeploymentTopology } from "@/lib/database/deployment";
 import { parseExplainRows } from "@/lib/database/explain-parser";
 import { resolveAndValidateHost, validateHostPolicy } from "@/lib/database/host-policy";
+import {
+  applyResultPagination,
+  resolveQueryPage,
+  wrapSqlForPagination,
+} from "@/lib/database/query-pagination";
 import { useConnectionStore } from "@/stores/connection-store";
 import { usePreferencesStore } from "@/stores/preferences-store";
 
@@ -260,6 +269,148 @@ describe("Host SSRF and DNS Rebinding Policy", () => {
   });
 });
 
+describe("Server-Side Query Pagination", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("accepts limit/offset in queryRequestSchema and rejects invalid values", () => {
+    const valid = queryRequestSchema.safeParse({
+      connectionId: "conn-1",
+      database: "postgres",
+      sql: "SELECT 1",
+      limit: 50,
+      offset: 100,
+    });
+    expect(valid.success).toBe(true);
+
+    for (const invalid of [
+      { limit: 0 },
+      { limit: 100_001 },
+      { offset: -1 },
+      { limit: 1.5 },
+    ]) {
+      const res = queryRequestSchema.safeParse({
+        connectionId: "conn-1",
+        database: "postgres",
+        sql: "SELECT 1",
+        ...invalid,
+      });
+      expect(res.success, JSON.stringify(invalid)).toBe(false);
+    }
+  });
+
+  it("resolves defaults from environment, clamps limits, and normalizes offsets", () => {
+    vi.stubEnv("DATAGRIP_QUERY_RESULT_LIMIT", "123");
+    vi.stubEnv("DATAGRIP_QUERY_RESULT_LIMIT_MAX", "250");
+    expect(resolveQueryPage()).toEqual({ limit: 123, offset: 0, maxLimit: 250 });
+    expect(resolveQueryPage(10, 20)).toEqual({ limit: 10, offset: 20, maxLimit: 250 });
+    expect(resolveQueryPage(999, -5)).toEqual({ limit: 250, offset: 0, maxLimit: 250 });
+
+    vi.stubEnv("DATAGRIP_QUERY_RESULT_LIMIT", "invalid");
+    vi.stubEnv("DATAGRIP_QUERY_RESULT_LIMIT_MAX", "0");
+    expect(resolveQueryPage()).toEqual({ limit: 500, offset: 0, maxLimit: 5000 });
+  });
+
+  it("wraps single SELECT/WITH statements and leaves non-wrappable SQL untouched", () => {
+    const pg = wrapSqlForPagination(
+      "SELECT * FROM public.items ORDER BY id;",
+      "postgresql",
+      51,
+      0,
+    );
+    expect(pg.wrapped).toBe(true);
+    expect(pg.params).toEqual([51, 0]);
+    expect(pg.sql).toContain('AS "datagrip_page" LIMIT $1 OFFSET $2');
+    expect(pg.sql).not.toContain("ORDER BY id;");
+
+    const mysql = wrapSqlForPagination(
+      "WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM seq WHERE n < 10) SELECT n FROM seq;",
+      "mysql",
+      26,
+      50,
+    );
+    expect(mysql.wrapped).toBe(true);
+    expect(mysql.params).toEqual([26, 50]);
+    expect(mysql.sql).toContain("AS `datagrip_page` LIMIT ? OFFSET ?");
+
+    const quotedSemicolon = wrapSqlForPagination(
+      "SELECT ';' AS semi, /* ; */ 2 AS n;",
+      "postgresql",
+      11,
+      0,
+    );
+    expect(quotedSemicolon.wrapped).toBe(true);
+    expect(quotedSemicolon.params).toEqual([11, 0]);
+
+    for (const sql of [
+      "UPDATE items SET name = 'x'",
+      "SELECT 1 AS a; SELECT 2 AS b;",
+      "WITH d AS (DELETE FROM items RETURNING id) SELECT id FROM d",
+      "EXPLAIN (FORMAT JSON) SELECT 1",
+      "SELECT * INTO temp_items FROM items",
+      "",
+    ]) {
+      expect(wrapSqlForPagination(sql, "postgresql", 51, 0), sql).toEqual({
+        sql,
+        params: [],
+        wrapped: false,
+      });
+    }
+  });
+
+  it("applies page metadata and avoids returning extra probe rows", () => {
+    const base: BackendQueryResult = {
+      columns: [{ name: "n", dataType: "int" }],
+      rows: [1, 2, 3, 4, 5].map((n) => ({ n })),
+      rowCount: 5,
+      executionTimeMs: 3,
+    };
+    const page = { limit: 2, offset: 0, maxLimit: 5000 };
+
+    const wrappedFirst = applyResultPagination(
+      { ...base, rows: base.rows.slice(0, 3) },
+      page,
+      true,
+    );
+    expect(wrappedFirst.rows.map((r) => r.n)).toEqual([1, 2]);
+    expect(wrappedFirst.rowCount).toBe(2);
+    expect(wrappedFirst).toMatchObject({
+      limit: 2,
+      offset: 0,
+      hasMore: true,
+      truncated: true,
+      paginated: true,
+    });
+
+    const wrappedLast = applyResultPagination(
+      { ...base, rows: base.rows.slice(4) },
+      { limit: 2, offset: 4, maxLimit: 5000 },
+      true,
+    );
+    expect(wrappedLast.rows.map((r) => r.n)).toEqual([5]);
+    expect(wrappedLast.hasMore).toBe(false);
+    expect(wrappedLast.truncated).toBe(false);
+
+    const fallbackMiddle = applyResultPagination(
+      base,
+      { limit: 2, offset: 1, maxLimit: 5000 },
+      false,
+    );
+    expect(fallbackMiddle.rows.map((r) => r.n)).toEqual([2, 3]);
+    expect(fallbackMiddle.hasMore).toBe(true);
+    expect(fallbackMiddle.rowCount).toBe(2);
+
+    const fallbackEnd = applyResultPagination(
+      base,
+      { limit: 2, offset: 4, maxLimit: 5000 },
+      false,
+    );
+    expect(fallbackEnd.rows.map((r) => r.n)).toEqual([5]);
+    expect(fallbackEnd.hasMore).toBe(false);
+  });
+});
+
 describe("EXPLAIN JSON Parser", () => {
   it("parses PostgreSQL EXPLAIN (FORMAT JSON) output into tree nodes", () => {
     const pgJson = JSON.stringify([
@@ -294,11 +445,16 @@ describe("Zustand Stores (Visibility, Preferences & No Plaintext Password)", () 
     const store = usePreferencesStore.getState();
     store.setTheme("dracula");
     store.setEditorFontSize(16);
+    store.setResultPageSize(100);
     expect(usePreferencesStore.getState().theme).toBe("dracula");
     expect(usePreferencesStore.getState().editorFontSize).toBe(16);
+    expect(usePreferencesStore.getState().resultPageSize).toBe(100);
+    store.setResultPageSize(5);
+    expect(usePreferencesStore.getState().resultPageSize).toBe(10);
     store.resetAllPreferences();
     expect(usePreferencesStore.getState().theme).toBe("dark");
     expect(usePreferencesStore.getState().editorFontSize).toBe(13);
+    expect(usePreferencesStore.getState().resultPageSize).toBe(50);
   });
 
   it("controls database visibility via applySelectedDatabases without dropping", () => {

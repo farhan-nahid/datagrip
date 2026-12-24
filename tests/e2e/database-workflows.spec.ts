@@ -158,7 +158,7 @@ async function pickContextMenuSubItem(
   await subItem.click();
 }
 
-test.describe("Phase 9 UI End-to-End", () => {
+test.describe("Database UI End-to-End", () => {
   test("E2E-UI-01 PostgreSQL execute (Ctrl+Enter), format, save, cancel, and SQL error handling", async ({
     page,
   }) => {
@@ -693,5 +693,69 @@ test.describe("Phase 9 UI End-to-End", () => {
     });
     expect(reloaded.explorerWidthPct).toBe(savedLayout.explorerWidthPct);
     expect(reloaded.editorHeightPct).toBe(savedLayout.editorHeightPct);
+  });
+  test("E2E-UI-09 server-side pagination loads pages from the query API", async ({
+    page,
+  }) => {
+    const name = `E2E PG Pagination ${Date.now()}`;
+    await connectViaUi(page, PG, name);
+    await expandNode(page, name);
+    await expect(treeRow(page, "dg_main").first()).toBeVisible();
+
+    const firstResponse = await runSqlViaRunButton(
+      page,
+      "SELECT g AS n FROM generate_series(1, 120) AS g ORDER BY g;",
+    );
+    expect(firstResponse.status()).toBe(200);
+    const firstBody = await firstResponse.json();
+    expect(firstBody.result).toMatchObject({
+      rowCount: 50,
+      limit: 50,
+      offset: 0,
+      hasMore: true,
+      paginated: true,
+    });
+    await expect(gridCell(page, 0, "n")).toContainText("1");
+    await expect(page.getByText("Rows 1-50 (page 1)")).toBeVisible();
+
+    const nextResponsePromise = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/db/query") &&
+        r.request().method() === "POST" &&
+        r.request().postData()?.includes('"offset":50') === true,
+    );
+    await page.getByRole("button", { name: "Next Page" }).click();
+    const nextResponse = await nextResponsePromise;
+    expect(nextResponse.status()).toBe(200);
+    const nextBody = await nextResponse.json();
+    expect(nextBody.result).toMatchObject({
+      limit: 50,
+      offset: 50,
+      hasMore: true,
+      paginated: true,
+    });
+    await expect(gridCell(page, 0, "n")).toContainText("51");
+    await expect(page.getByText("Rows 51-100 (page 2)")).toBeVisible();
+
+    const lastResponsePromise = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/db/query") &&
+        r.request().method() === "POST" &&
+        r.request().postData()?.includes('"offset":100') === true,
+    );
+    await page.getByRole("button", { name: "Next Page" }).click();
+    const lastResponse = await lastResponsePromise;
+    expect(lastResponse.status()).toBe(200);
+    const lastBody = await lastResponse.json();
+    expect(lastBody.result).toMatchObject({
+      rowCount: 20,
+      offset: 100,
+      hasMore: false,
+      paginated: true,
+    });
+    await expect(gridCell(page, 0, "n")).toContainText("101");
+    await expect(page.getByText("Rows 101-120 (page 3)")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next Page" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Previous Page" })).toBeEnabled();
   });
 });

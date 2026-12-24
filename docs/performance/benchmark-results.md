@@ -1,15 +1,15 @@
 # Phase 9 Performance Report
 
 **Date:** 2026-12-24
-**Harness:** `scripts/phase9-benchmark.ts`
-**Raw evidence:** `PHASE_9_PERFORMANCE_RESULTS.json` (generated `2026-12-24T09:11:47.879Z`)
+**Harness:** `scripts/benchmark-database-performance.ts`
+**Raw evidence:** `benchmark-results.json` (generated `2026-12-24T09:11:47.879Z`)
 **Database fixture:** PostgreSQL 18.7 in `datagrip_test_postgres` (Docker, `127.0.0.1:54329`, DB `dg_main`, table `p9_bench_rows`)
 **App server:** production build (`bun run build`) served by `bun run start -- -p 3100`; env `ALLOWED_DB_HOSTS=127.0.0.1,localhost`, `DATAGRIP_DEPLOYMENT_MODE=single-instance`
 **Browser:** headless Chromium via Playwright, viewport 1440×900, fresh browser context per row count
 
 ## Verdict
 
-**PASS — benchmark completed for all four required sizes: 2,000 / 50,000 / 100,000 / 500,000 rows.** All values below are real measurements recorded in `PHASE_9_PERFORMANCE_RESULTS.json`; no browser memory or rendering values are estimated or inferred.
+**PASS — benchmark completed for all four required sizes: 2,000 / 50,000 / 100,000 / 500,000 rows.** All values below are real measurements recorded in `benchmark-results.json`; no browser memory or rendering values are estimated or inferred.
 
 Seeding 500,000 rows into `p9_bench_rows` completed in **3,434 ms** in the final harness run (console output). Each query selected `id, label, amount, active, created_at` with `WHERE id <= N ORDER BY id` and returned exactly `N` rows.
 
@@ -90,7 +90,7 @@ Prerequisites: Docker fixtures healthy (`docker compose -f docker-compose.test.y
 
 ```bash
 bun run build
-bun scripts/phase9-benchmark.ts
+bun scripts/benchmark-database-performance.ts
 ```
 
-The script seeds `p9_bench_rows` (up to 500,000 rows), starts a production server on port 3100, runs the four row counts in fresh Chromium contexts, shuts the server down, and writes `PHASE_9_PERFORMANCE_RESULTS.json`.
+The script seeds `p9_bench_rows` (up to 500,000 rows), starts a production server on port 3100, runs the four row counts in fresh Chromium contexts, shuts the server down, and writes `benchmark-results.json`.

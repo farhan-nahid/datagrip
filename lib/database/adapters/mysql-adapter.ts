@@ -13,30 +13,15 @@ import {
   type ServerConnectionConfig,
   type TableInfo,
 } from "@/lib/database/adapters/database-adapter";
+import { rowToRecord } from "@/lib/database/adapters/row-mapping";
 import { getMysqlPool } from "@/lib/database/connection-manager";
 import type {
-  CellValue,
   ColumnMetadata,
   ConstraintMetadata,
   ForeignKeyMetadata,
   IndexMetadata,
   RowRecord,
 } from "@/types/database";
-
-function toCellValue(val: unknown): CellValue {
-  if (val === null || val === undefined) return null;
-  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean")
-    return val;
-  if (typeof val === "bigint") return val.toString();
-  if (Buffer.isBuffer(val)) return `0x${val.toString("hex")}`;
-  if (val instanceof Uint8Array) return `0x${Buffer.from(val).toString("hex")}`;
-  if (val instanceof Date) return val.toISOString();
-  try {
-    return JSON.stringify(val);
-  } catch {
-    return String(val);
-  }
-}
 
 export class MysqlAdapter implements DatabaseAdapter {
   constructor(private readonly config: ServerConnectionConfig) {}
@@ -178,13 +163,9 @@ export class MysqlAdapter implements DatabaseAdapter {
         name: f.name,
         dataType: "mysql",
       }));
-      const rows: RowRecord[] = (rawRows as Record<string, unknown>[]).map((row) => {
-        const mapped: RowRecord = {};
-        for (const [k, v] of Object.entries(row)) {
-          mapped[k] = toCellValue(v);
-        }
-        return mapped;
-      });
+      const rows: RowRecord[] = (rawRows as Record<string, unknown>[]).map((row) =>
+        rowToRecord(row),
+      );
       return {
         columns: cols,
         rows,

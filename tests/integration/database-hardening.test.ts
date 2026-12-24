@@ -21,7 +21,7 @@ import {
 
 const PG_CONFIG: ServerConnectionConfig = {
   id: "p9-pg-18",
-  name: "Phase 9 PG 18",
+  name: "Hardening PG 18",
   engine: "postgresql",
   host: "127.0.0.1",
   port: 54329,
@@ -33,7 +33,7 @@ const PG_CONFIG: ServerConnectionConfig = {
 
 const MYSQL_CONFIG: ServerConnectionConfig = {
   id: "p9-mysql-8",
-  name: "Phase 9 MySQL 8",
+  name: "Hardening MySQL 8",
   engine: "mysql",
   host: "127.0.0.1",
   port: 33069,
@@ -45,7 +45,7 @@ const MYSQL_CONFIG: ServerConnectionConfig = {
 
 const MARIADB_CONFIG: ServerConnectionConfig = {
   id: "p9-mariadb-11",
-  name: "Phase 9 MariaDB 11",
+  name: "Hardening MariaDB 11",
   engine: "mariadb",
   host: "127.0.0.1",
   port: 33079,
@@ -55,8 +55,8 @@ const MARIADB_CONFIG: ServerConnectionConfig = {
   sslMode: "disable",
 };
 
-const SESSION_A = "session-phase9-alpha-1234";
-const SESSION_B = "session-phase9-bravo-1234";
+const SESSION_A = "session-hardening-alpha-1234";
+const SESSION_B = "session-hardening-bravo-1234";
 
 // A deliberately expensive SELECT for MySQL/MariaDB timeout and cancel tests.
 // (SLEEP() returns normally when interrupted by max_execution_time or KILL QUERY.)
@@ -132,7 +132,7 @@ async function waitForActiveQuery(executionId: string): Promise<void> {
   await pollUntil(async () => getActiveQueryMap().has(executionId), 3000, 10);
 }
 
-describe("Phase 9 Timeout, Cancellation, and Transaction Hardening", () => {
+describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
   beforeAll(() => {
     registerConnectionConfig(PG_CONFIG, SESSION_A);
     registerConnectionConfig(MYSQL_CONFIG, SESSION_A);
@@ -839,5 +839,218 @@ describe("Phase 9 Timeout, Cancellation, and Transaction Hardening", () => {
         });
       });
     }
+
+    describe("Server-side query pagination", () => {
+      const sequenceSql =
+        "WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM seq WHERE n < 10) SELECT n FROM seq ORDER BY n;";
+
+      const engines = [
+        { label: "PostgreSQL", config: PG_CONFIG },
+        { label: "MySQL", config: MYSQL_CONFIG },
+        { label: "MariaDB", config: MARIADB_CONFIG },
+      ] as const;
+
+      for (const { label, config } of engines) {
+        it(`${label} returns ordered pages, metadata, and enforces configured limits`, async () => {
+          const first = await executeManagedQuery({
+            config,
+            sessionId: SESSION_A,
+            database: "dg_main",
+            sql: sequenceSql,
+            limit: 3,
+            offset: 0,
+          });
+          expect(first.rows.map((row) => Number(row.n))).toEqual([1, 2, 3]);
+          expect(first).toMatchObject({
+            rowCount: 3,
+            limit: 3,
+            offset: 0,
+            hasMore: true,
+            truncated: true,
+            paginated: true,
+          });
+
+          const last = await executeManagedQuery({
+            config,
+            sessionId: SESSION_A,
+            database: "dg_main",
+            sql: sequenceSql,
+            limit: 3,
+            offset: 9,
+          });
+          expect(last.rows.map((row) => Number(row.n))).toEqual([10]);
+          expect(last).toMatchObject({
+            rowCount: 1,
+            limit: 3,
+            offset: 9,
+            hasMore: false,
+            truncated: false,
+            paginated: true,
+          });
+
+          const beyond = await executeManagedQuery({
+            config,
+            sessionId: SESSION_A,
+            database: "dg_main",
+            sql: sequenceSql,
+            limit: 3,
+            offset: 50,
+          });
+          expect(beyond.rows).toEqual([]);
+          expect(beyond.hasMore).toBe(false);
+
+          vi.stubEnv("DATAGRIP_QUERY_RESULT_LIMIT", "2");
+          vi.stubEnv("DATAGRIP_QUERY_RESULT_LIMIT_MAX", "4");
+          try {
+            const defaulted = await executeManagedQuery({
+              config,
+              sessionId: SESSION_A,
+              database: "dg_main",
+              sql: sequenceSql,
+            });
+            expect(defaulted.rows.map((row) => Number(row.n))).toEqual([1, 2]);
+            expect(defaulted).toMatchObject({ limit: 2, offset: 0, hasMore: true });
+
+            const clamped = await executeManagedQuery({
+              config,
+              sessionId: SESSION_A,
+              database: "dg_main",
+              sql: sequenceSql,
+              limit: 99,
+            });
+            expect(clamped.rows.map((row) => Number(row.n))).toEqual([1, 2, 3, 4]);
+            expect(clamped).toMatchObject({ limit: 4, offset: 0, hasMore: true });
+          } finally {
+            vi.unstubAllEnvs();
+          }
+        });
+
+        it(`${label} paginates inside a pinned transaction`, async () => {
+          const tx = await beginManagedTransaction({
+            config,
+            sessionId: SESSION_A,
+            database: "dg_main",
+          });
+          try {
+            const page = await executeManagedQuery({
+              config,
+              sessionId: SESSION_A,
+              database: "dg_main",
+              sql: sequenceSql,
+              transactionId: tx.transactionId,
+              limit: 2,
+              offset: 2,
+            });
+            expect(page.rows.map((row) => Number(row.n))).toEqual([3, 4]);
+            expect(page).toMatchObject({
+              rowCount: 2,
+              limit: 2,
+              offset: 2,
+              hasMore: true,
+              truncated: true,
+              paginated: true,
+            });
+          } finally {
+            await rollbackManagedTransaction(tx.transactionId, SESSION_A).catch(() => {});
+          }
+        });
+      }
+    });
+
+    describe("Concurrent database sessions", () => {
+      it("runs concurrent queries and cancellation without cross-session leakage", async () => {
+        const configB: ServerConnectionConfig = {
+          ...PG_CONFIG,
+          id: "p9-pg-18-session-b",
+          name: "Hardening PG 18 Session B",
+        };
+        registerConnectionConfig(configB, SESSION_B);
+        const txA = await beginManagedTransaction({
+          config: PG_CONFIG,
+          sessionId: SESSION_A,
+          database: "dg_main",
+        });
+        try {
+          const concurrent = await Promise.all(
+            Array.from({ length: 8 }, (_, index) => {
+              const useSessionB = index % 2 === 1;
+              return executeManagedQuery({
+                config: useSessionB ? configB : PG_CONFIG,
+                sessionId: useSessionB ? SESSION_B : SESSION_A,
+                database: "dg_main",
+                sql: `SELECT ${index} AS marker, '${useSessionB ? "B" : "A"}' AS session_label, pg_sleep(0.02) AS slept;`,
+              });
+            }),
+          );
+          concurrent.forEach((result, index) => {
+            expect(Number(result.rows[0].marker)).toBe(index);
+            expect(result.rows[0].session_label).toBe(index % 2 === 1 ? "B" : "A");
+          });
+
+          await executeManagedQuery({
+            config: PG_CONFIG,
+            sessionId: SESSION_A,
+            database: "dg_main",
+            sql: "CREATE TABLE public.p9_concurrent (id int PRIMARY KEY);",
+            transactionId: txA.transactionId,
+          });
+          await executeManagedQuery({
+            config: PG_CONFIG,
+            sessionId: SESSION_A,
+            database: "dg_main",
+            sql: "INSERT INTO public.p9_concurrent (id) VALUES (1);",
+            transactionId: txA.transactionId,
+          });
+          const unseenFromB = await executeManagedQuery({
+            config: configB,
+            sessionId: SESSION_B,
+            database: "dg_main",
+            sql: "SELECT to_regclass('public.p9_concurrent') AS table_name;",
+          });
+          expect(unseenFromB.rows[0].table_name).toBeNull();
+          await expect(
+            executeManagedQuery({
+              config: PG_CONFIG,
+              sessionId: SESSION_B,
+              database: "dg_main",
+              sql: "SELECT 1;",
+              transactionId: txA.transactionId,
+            }),
+          ).rejects.toThrow(/unauthorized/i);
+
+          const cancelId = `p9-concurrent-cancel-${Date.now()}`;
+          const slowA = executeManagedQuery({
+            config: PG_CONFIG,
+            sessionId: SESSION_A,
+            database: "dg_main",
+            sql: "SELECT pg_sleep(2);",
+            executionId: cancelId,
+          });
+          const slowARejected = expect(slowA).rejects.toThrow(/Query cancelled by user/);
+          const otherSessionQuery = executeManagedQuery({
+            config: configB,
+            sessionId: SESSION_B,
+            database: "dg_main",
+            sql: "SELECT pg_sleep(0.2) AS slept, 'B' AS label;",
+          });
+          await waitForActiveQuery(cancelId);
+          await delay(50);
+          const cancelResult = await cancelActiveQuery(cancelId, SESSION_A);
+          expect(cancelResult.ok).toBe(true);
+          await slowARejected;
+          const otherResult = await otherSessionQuery;
+          expect(otherResult.rows[0].label).toBe("B");
+        } finally {
+          await rollbackManagedTransaction(txA.transactionId, SESSION_A).catch(() => {});
+          await executeManagedQuery({
+            config: PG_CONFIG,
+            sessionId: SESSION_A,
+            database: "dg_main",
+            sql: "DROP TABLE IF EXISTS public.p9_concurrent;",
+          }).catch(() => {});
+          await removeConnectionConfig(configB.id, SESSION_B).catch(() => {});
+        }
+      });
+    });
   });
 });

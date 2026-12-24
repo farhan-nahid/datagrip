@@ -38,7 +38,11 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { type AppTheme, THEME_LIST } from "@/constants/themes";
 import { cn } from "@/lib/utils";
-import { FONT_SIZE_OPTIONS, usePreferencesStore } from "@/stores/preferences-store";
+import {
+  FONT_SIZE_OPTIONS,
+  RESULT_PAGE_SIZE_OPTIONS,
+  usePreferencesStore,
+} from "@/stores/preferences-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 type SettingsSection = "appearance" | "editor" | "database" | "workspace" | "general";
@@ -336,18 +340,44 @@ export function SettingsDialog() {
                     prefs.updatePreferences({ confirmBeforeDrop: v })
                   }
                 />
-                <div className="border-ide-border space-y-1 border-t pt-3">
-                  <Label className="text-[11px]">Query Timeout (ms)</Label>
-                  <Input
-                    type="number"
-                    value={prefs.queryTimeoutMs}
-                    onChange={(e) =>
-                      prefs.updatePreferences({
-                        queryTimeoutMs: Number(e.target.value) || 15000,
-                      })
-                    }
-                    className="bg-ide-panel h-7 w-40 rounded-[3px] font-mono text-xs"
-                  />
+                <div className="border-ide-border grid grid-cols-2 gap-3 border-t pt-3">
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Query Timeout (ms)</Label>
+                    <Input
+                      type="number"
+                      value={prefs.queryTimeoutMs}
+                      onChange={(e) =>
+                        prefs.updatePreferences({
+                          queryTimeoutMs: Number(e.target.value) || 15000,
+                        })
+                      }
+                      className="bg-ide-panel h-7 w-40 rounded-[3px] font-mono text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Result Page Size</Label>
+                    <Select
+                      value={String(prefs.resultPageSize)}
+                      onValueChange={(v) => v && prefs.setResultPageSize(Number(v))}
+                    >
+                      <SelectTrigger
+                        className="bg-ide-panel h-7 rounded-[3px] text-xs"
+                        aria-label="Result Page Size"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {RESULT_PAGE_SIZE_OPTIONS.map((size) => (
+                          <SelectItem key={size} value={String(size)}>
+                            {size} rows
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-muted-foreground text-[10px]">
+                      Server-side rows fetched per result page.
+                    </p>
+                  </div>
                 </div>
               </div>
             )}

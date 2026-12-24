@@ -9,7 +9,6 @@ import {
   sanitizeDbError,
   verifyCsrfOrigin,
 } from "@/lib/database/api-security";
-import { resolveAndValidateHost } from "@/lib/database/host-policy";
 import {
   closePoolsForConnection,
   getAdapterForConfig,

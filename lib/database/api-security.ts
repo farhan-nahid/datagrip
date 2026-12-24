@@ -69,6 +69,8 @@ export const queryRequestSchema = z.object({
   executionId: z.string().max(128).optional(),
   transactionId: z.string().max(128).optional(),
   timeoutMs: z.number().int().min(500).max(300_000).optional(),
+  limit: z.number().int().min(1).max(100_000).optional(),
+  offset: z.number().int().min(0).max(1_000_000_000).optional(),
 });
 
 export const objectsRequestSchema = z.discriminatedUnion("operation", [

@@ -44,7 +44,7 @@ No test was skipped, marked todo, or left unexecuted in these runs.
 
 ## Unit / Regression Suite — `tests/database-ide.test.ts` (19 tests)
 
-Full per-test detail for security-oriented tests (UT-03..06, UT-08..16) appears as SEC-03..SEC-16 in [PHASE_9_SECURITY_REPORT.md](./PHASE_9_SECURITY_REPORT.md). Compact inventory of all 19:
+Full per-test detail for security-oriented tests (UT-03..06, UT-08..16) appears as SEC-03..SEC-16 in [security-assessment.md](../security/security-assessment.md). Compact inventory of all 19:
 
 | ID | Test | Purpose / Expected / Actual | Status | Source |
 | --- | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ Full per-test detail for security-oriented tests (UT-03..06, UT-08..16) appears 
 
 Sources: `tests/integration/db-integration.test.ts`, `lib/database/adapters/postgres-adapter.ts`, `lib/database/adapters/mysql-adapter.ts`, `lib/database/connection-manager.ts`, `lib/database/execution-manager.ts`, `lib/database/explain-parser.ts`.
 
-## Phase 9 Real-DB Hardening — `tests/integration/phase9-hardening.test.ts` (15 tests)
+## Phase 9 Real-DB Hardening — `tests/integration/database-hardening.test.ts` (15 tests)
 
 ### PostgreSQL timeout and cancellation isolation
 
@@ -119,11 +119,11 @@ Each engine runs the same 3 tests (6 total) with engine-specific timeout variabl
 | P9-MA-02 | MariaDB 11: `cancels real queries, handles cancel/timeout races, and reports cancellation failures truthfully` | MariaDB cancel/race/failure truthfulness. | Same ownership, accepted cancel, unknown, race, fake thread ID failure, and alive assertions as MySQL. | All assertions passed. | PASS |
 | P9-MA-03 | MariaDB 11: `supports ownership-safe rollback/commit, timeout isolation in transactions, and connection loss cleanup` | MariaDB transaction correctness. | Same ownership, tx timeout restore, rollback/commit, connection loss, cleanup, alive assertions as MySQL. | All assertions passed. | PASS |
 
-Sources: `tests/integration/phase9-hardening.test.ts`, `lib/database/execution-manager.ts`, `lib/database/connection-manager.ts`, `lib/database/adapters/postgres-adapter.ts`, `lib/database/adapters/mysql-adapter.ts`.
+Sources: `tests/integration/database-hardening.test.ts`, `lib/database/execution-manager.ts`, `lib/database/connection-manager.ts`, `lib/database/adapters/postgres-adapter.ts`, `lib/database/adapters/mysql-adapter.ts`.
 
 ## HTTP Grid-Edit Integration (Playwright API tests, 11 tests)
 
-Full per-test IDs `E2E-API-01..11` and source references are in [PHASE_9_E2E_REPORT.md](./PHASE_9_E2E_REPORT.md). Summary of real HTTP coverage across PostgreSQL 18, MySQL 8.4, and MariaDB 11:
+Full per-test IDs `E2E-API-01..11` and source references are in [end-to-end-testing.md](./end-to-end-testing.md). Summary of real HTTP coverage across PostgreSQL 18, MySQL 8.4, and MariaDB 11:
 
 | ID | Coverage | Actual | Status |
 | --- | --- | --- | --- |
@@ -133,7 +133,7 @@ Full per-test IDs `E2E-API-01..11` and source references are in [PHASE_9_E2E_REP
 | GRID-04 | CSRF missing/cross-origin at HTTP route | 400 matching `Missing Origin` / `Cross-origin`. | PASS |
 | GRID-05 | Cross-session HTTP isolation across connections/query/discover/transaction/cancel/grid-edit | 403/Unauthorized for foreign session; owner operations succeeded. | PASS |
 
-Sources: `tests/e2e/phase9-api.spec.ts`, `app/api/db/grid-edit/route.ts`, `app/api/db/query/route.ts`, `app/api/db/transaction/route.ts`, `lib/database/api-security.ts`.
+Sources: `tests/e2e/database-api.spec.ts`, `app/api/db/grid-edit/route.ts`, `app/api/db/query/route.ts`, `app/api/db/transaction/route.ts`, `lib/database/api-security.ts`.
 
 ## Remaining Risks / Notes
 

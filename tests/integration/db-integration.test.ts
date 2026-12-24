@@ -58,7 +58,7 @@ const MARIADB_CONFIG: ServerConnectionConfig = {
 const SESSION_A = "session-alpha-1234567890";
 const SESSION_B = "session-bravo-1234567890";
 
-describe("Phase 8 Real Database Integration Tests", () => {
+describe("Real Database Integration Tests", () => {
   beforeAll(() => {
     registerConnectionConfig(PG_CONFIG, SESSION_A);
     registerConnectionConfig(MYSQL_CONFIG, SESSION_A);

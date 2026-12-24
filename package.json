@@ -15,7 +15,11 @@
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui",
-    "test:e2e:report": "playwright show-report"
+    "test:e2e:report": "playwright show-report",
+    "test:unit": "vitest run tests/database-ide.test.ts",
+    "test:integration": "vitest run tests/integration",
+    "audit": "bun audit",
+    "benchmark": "bun scripts/benchmark-database-performance.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -44,6 +48,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.12",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
@@ -56,5 +61,8 @@
     "tailwindcss": "^4",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "dompurify": "^3.5.2"
   }
 }

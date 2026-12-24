@@ -8,7 +8,7 @@
     "database": "dg_main",
     "engine": "PostgreSQL 18"
   },
-  "harness": "scripts/phase9-benchmark.ts",
+  "harness": "scripts/benchmark-database-performance.ts",
   "measurementNotes": {
     "browser": "Chromium headless via Playwright, viewport 1440x900",
     "memory": "Chrome DevTools Protocol Runtime.getHeapUsage usedSize (JS heap), before/after forced GC",

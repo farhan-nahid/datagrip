@@ -34,6 +34,8 @@ export async function POST(request: Request) {
       executionId: body.executionId,
       transactionId: body.transactionId,
       timeoutMs: body.timeoutMs,
+      limit: body.limit,
+      offset: body.offset,
     });
 
     return NextResponse.json({ ok: true, result });

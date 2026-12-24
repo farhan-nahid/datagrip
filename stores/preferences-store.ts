@@ -4,6 +4,7 @@ import type { AppTheme } from "@/constants/themes";
 import { safeLocalStorage } from "@/lib/safe-storage";
 
 export const FONT_SIZE_OPTIONS = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24] as const;
+export const RESULT_PAGE_SIZE_OPTIONS = [25, 50, 100, 250, 500] as const;
 
 export interface PreferencesState {
   // Appearance
@@ -26,6 +27,7 @@ export interface PreferencesState {
   showTemplatesByDefault: boolean;
   autoIntrospection: boolean;
   queryTimeoutMs: number;
+  resultPageSize: number;
   confirmBeforeDrop: boolean;
 
   // Workspace
@@ -41,6 +43,7 @@ export interface PreferencesState {
   setUiFontSize: (size: number) => void;
   setExplorerFontSize: (size: number) => void;
   setGridFontSize: (size: number) => void;
+  setResultPageSize: (size: number) => void;
   updatePreferences: (patch: Partial<PreferencesState>) => void;
   resetAllPreferences: () => void;
 }
@@ -61,6 +64,7 @@ const DEFAULT_PREFERENCES = {
   showTemplatesByDefault: false,
   autoIntrospection: true,
   queryTimeoutMs: 15000,
+  resultPageSize: 50,
   confirmBeforeDrop: true,
   restoreSession: true,
   restoreEditorTabs: true,
@@ -99,6 +103,9 @@ export const usePreferencesStore = create<PreferencesState>()(
 
       setGridFontSize: (gridFontSize) =>
         set({ gridFontSize: Math.min(20, Math.max(10, gridFontSize)) }),
+
+      setResultPageSize: (resultPageSize) =>
+        set({ resultPageSize: Math.min(500, Math.max(10, Math.round(resultPageSize))) }),
 
       updatePreferences: (patch) => set((state) => ({ ...state, ...patch })),
 

@@ -10,7 +10,7 @@
 
 ## Verdict
 
-**PASS — 20/20 tests passed, 0 failed, 0 skipped** in the final run. Files: `tests/e2e/datagrip.spec.ts` (1), `tests/e2e/phase9-api.spec.ts` (11), `tests/e2e/phase9-ui.spec.ts` (8).
+**PASS — 20/20 tests passed, 0 failed, 0 skipped** in the final run. Files: `tests/e2e/datagrip.spec.ts` (1), `tests/e2e/database-api.spec.ts` (11), `tests/e2e/database-workflows.spec.ts` (8).
 
 `playwright.config.ts` uses `timeout: 60_000`, `expect.timeout: 15_000`, `reuseExistingServer: false`, and injects the allowlist and single-instance env vars for the webServer.
 
@@ -22,7 +22,7 @@
 
 Source: `tests/e2e/datagrip.spec.ts`, `components/connections/connection-dialog.tsx`, `components/layout/top-navbar.tsx`, `components/explorer/database-explorer.tsx`, `stores/*`.
 
-## HTTP Grid-Edit and Security E2E — `tests/e2e/phase9-api.spec.ts` (11 tests)
+## HTTP Grid-Edit and Security E2E — `tests/e2e/database-api.spec.ts` (11 tests)
 
 All requests are issued through Playwright API request contexts with `Origin: http://127.0.0.1:3000` unless testing CSRF. Qualified identifiers are quoted per engine; MySQL/MariaDB DDL is split into single statements because `multipleStatements` is disabled.
 
@@ -40,9 +40,9 @@ All requests are issued through Playwright API request contexts with `Origin: ht
 | E2E-API-10 | `rejects missing Origin and cross-origin mutations` | HTTP CSRF boundary. | Missing Origin → 400 `/Missing Origin/`; `Origin: http://evil.example` → 400 `/Cross-origin/`. | Both returned expected status/body. | PASS |
 | E2E-API-11 | `blocks cross-session access to connections, queries, cancels, transactions and grid edits` | Cross-session ownership on all stateful routes. | Session B using Session A connection/table ids gets 403 `Unauthorized` (grid-edit/query/discover/transaction/cancel), while owner flows succeed. | All cross-session requests rejected 403/Unauthorized; owner controls passed. | PASS |
 
-Source: `tests/e2e/phase9-api.spec.ts`, `app/api/db/grid-edit/route.ts`, `app/api/db/connections/route.ts`, `app/api/db/discover/route.ts`, `app/api/db/query/route.ts`, `app/api/db/query/cancel/route.ts`, `app/api/db/transaction/route.ts`, `lib/database/api-security.ts`.
+Source: `tests/e2e/database-api.spec.ts`, `app/api/db/grid-edit/route.ts`, `app/api/db/connections/route.ts`, `app/api/db/discover/route.ts`, `app/api/db/query/route.ts`, `app/api/db/query/cancel/route.ts`, `app/api/db/transaction/route.ts`, `lib/database/api-security.ts`.
 
-## UI E2E — `tests/e2e/phase9-ui.spec.ts` (8 tests, serial)
+## UI E2E — `tests/e2e/database-workflows.spec.ts` (8 tests, serial)
 
 UI helpers paste multiline SQL through the clipboard (granted clipboard permissions) because Monaco auto-closes parentheses with `keyboard.insertText`. Context-menu locators use regex prefix matching because accessible names include shortcut text. Grid rows are located by PK cell value after apply because PostgreSQL heap order can change after re-query.
 
@@ -57,7 +57,7 @@ UI helpers paste multiline SQL through the clipboard (granted clipboard permissi
 | E2E-UI-07 | `create, rename, and drop database and table through explorer dialogs` | Explorer DDL lifecycle. | Datasource context New → Database dialog creates DB and it appears; Rename changes tree name and removes old; Drop Database requires typed confirmation and removes it; schema context New → Table (Designer) creates table via `#table-designer-name`; table rename updates tree; Object Actions → Drop table confirmation removes table. | All assertions passed. | PASS |
 | E2E-UI-08 | `session isolation, panel resizing persistence` | Cross-session boundary and layout persistence. | Second browser context sees `No database connections`; foreign query with first connection id returns 403 `Unauthorized`; dragging explorer separator right increases `explorerWidthPct` > 20 and moves separator >30px; dragging horizontal separator changes `editorHeightPct` from 54; reload keeps connection and exact saved `explorerWidthPct`/`editorHeightPct`; no stale initial layout callback overwrites them. | All assertions passed. | PASS |
 
-Source: `tests/e2e/phase9-ui.spec.ts`, `components/layout/app-shell.tsx`, `components/results/data-grid.tsx`, `components/sql-editor/editor-toolbar.tsx`, `components/layout/top-navbar.tsx`, `components/connections/reconnect-password-dialog.tsx`, `components/explorer/database-explorer.tsx`, `components/database-explorer/dialogs/table-designer-dialog.tsx`.
+Source: `tests/e2e/database-workflows.spec.ts`, `components/layout/app-shell.tsx`, `components/results/data-grid.tsx`, `components/sql-editor/editor-toolbar.tsx`, `components/layout/top-navbar.tsx`, `components/connections/reconnect-password-dialog.tsx`, `components/explorer/database-explorer.tsx`, `components/database-explorer/dialogs/table-designer-dialog.tsx`.
 
 ## Test-Support UI Changes (for E2E reliability and accessibility)
 
