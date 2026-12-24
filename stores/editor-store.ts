@@ -431,8 +431,9 @@ export const useEditorStore = create<EditorState>()(
         const database =
           activeTab?.database || connStore.activeDatabase || connection.database;
         const schema = activeTab?.schema || connStore.activeSchema || "public";
-        const { queryTimeoutMs: timeoutMs, resultPageSize } =
+        const { queryTimeoutMs: rawTimeoutMs, resultPageSize } =
           usePreferencesStore.getState();
+        const timeoutMs = Math.min(Math.max(rawTimeoutMs || 15_000, 500), 55_000);
 
         try {
           const res = await fetch("/api/db/query", {
@@ -664,7 +665,9 @@ export const useEditorStore = create<EditorState>()(
           activeTab?.schema || result.schema || connStore.activeSchema || "public";
         const txId =
           state.transactionMode === "manual" ? state.activeTransactionId : null;
-        const { queryTimeoutMs, resultPageSize } = usePreferencesStore.getState();
+        const { queryTimeoutMs: rawTimeoutMs, resultPageSize } =
+          usePreferencesStore.getState();
+        const queryTimeoutMs = Math.min(Math.max(rawTimeoutMs || 15_000, 500), 55_000);
         const safeOffset = Math.max(0, Math.floor(offset));
         const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const controller = new AbortController();

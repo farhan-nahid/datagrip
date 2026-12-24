@@ -10,6 +10,9 @@ import {
 import { getConnectionConfig } from "@/lib/database/connection-manager";
 import { executeManagedQuery } from "@/lib/database/execution-manager";
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     verifyCsrfOrigin(request);

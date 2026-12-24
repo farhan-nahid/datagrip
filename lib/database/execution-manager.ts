@@ -16,6 +16,18 @@ import {
 import type { RowRecord } from "@/types/database";
 
 export const TRANSACTION_MAX_IDLE_MS = 10 * 60 * 1000;
+export const DEFAULT_QUERY_TIMEOUT_MS = 30_000;
+export const SERVERLESS_MAX_QUERY_TIMEOUT_MS = 55_000;
+
+export function resolveQueryTimeoutMs(timeoutMs?: number): number {
+  const isServerless =
+    process.env.VERCEL === "1" || Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const maxAllowed = isServerless ? SERVERLESS_MAX_QUERY_TIMEOUT_MS : 300_000;
+  if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs)) {
+    return Math.min(DEFAULT_QUERY_TIMEOUT_MS, maxAllowed);
+  }
+  return Math.min(Math.max(Math.floor(timeoutMs), 500), maxAllowed);
+}
 
 interface ActiveQueryEntry {
   executionId: string;
@@ -299,6 +311,7 @@ export async function executeManagedQuery(params: {
     offset,
   } = params;
   const page = resolveQueryPage(limit, offset);
+  const effectiveTimeoutMs = resolveQueryTimeoutMs(timeoutMs);
 
   // If running inside an active pinned transaction
   if (transactionId) {
@@ -311,7 +324,14 @@ export async function executeManagedQuery(params: {
     ) {
       throw new Error("Transaction is not active or unauthorized.");
     }
-    return runOnPinnedTransaction(tx, sessionId, sql, executionId, timeoutMs, page);
+    return runOnPinnedTransaction(
+      tx,
+      sessionId,
+      sql,
+      executionId,
+      effectiveTimeoutMs,
+      page,
+    );
   }
 
   const execId =
@@ -354,9 +374,9 @@ export async function executeManagedQuery(params: {
       };
       registerActiveQuery(entry);
 
-      if (timeoutMs && timeoutMs >= 500) {
+      if (effectiveTimeoutMs >= 500) {
         await client.query("SELECT set_config('statement_timeout', $1, false)", [
-          String(Math.floor(timeoutMs)),
+          String(effectiveTimeoutMs),
         ]);
         stateChanged = true;
       }
@@ -451,8 +471,8 @@ export async function executeManagedQuery(params: {
       };
       registerActiveQuery(entry);
 
-      if (timeoutMs && timeoutMs >= 500) {
-        await conn.query(mysqlTimeoutAssignment(config.engine, timeoutMs));
+      if (effectiveTimeoutMs >= 500) {
+        await conn.query(mysqlTimeoutAssignment(config.engine, effectiveTimeoutMs));
         stateChanged = true;
       }
 

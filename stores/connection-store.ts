@@ -19,6 +19,25 @@ import type {
   SchemaMetadata,
 } from "@/types/database";
 
+export function redactConnectionUrlPassword(connectionUrl?: string): string | undefined {
+  const trimmed = connectionUrl?.trim();
+  if (!trimmed) return undefined;
+
+  try {
+    const parsed = new URL(trimmed);
+    parsed.password = "";
+    if (parsed.searchParams.has("password")) {
+      parsed.searchParams.delete("password");
+    }
+    return parsed.toString();
+  } catch {
+    // Fallback for malformed URLs that still embed user:pass@host
+    return trimmed
+      .replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^:/@\s]+):[^@\s]*@/, "$1@")
+      .replace(/([?&]password=)[^&\s]*/gi, "$1");
+  }
+}
+
 interface ConnectionState {
   connections: DatabaseConnection[];
   activeConnectionId: string;
@@ -314,7 +333,7 @@ export const useConnectionStore = create<ConnectionState>()(
             database: connInput.database,
             username: connInput.username,
             sslMode: connInput.sslMode,
-            connectionUrl: connInput.connectionUrl,
+            connectionUrl: redactConnectionUrlPassword(connInput.connectionUrl),
             color: connInput.color,
             status: "connected",
             requiresPassword: false,
@@ -1113,7 +1132,7 @@ export const useConnectionStore = create<ConnectionState>()(
     }),
     {
       name: "datagrip-connections",
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         // Never store plaintext passwords in localStorage
@@ -1122,6 +1141,7 @@ export const useConnectionStore = create<ConnectionState>()(
           void _pw;
           return {
             ...safeConn,
+            connectionUrl: redactConnectionUrlPassword(safeConn.connectionUrl),
             status: "disconnected" as const,
             requiresPassword: Boolean(c.isLive),
             databases: (c.selectedDatabases ?? c.databases.map((d) => d.name)).map(
@@ -1152,7 +1172,24 @@ export const useConnectionStore = create<ConnectionState>()(
             activeSchema: "public",
           };
         }
-        return persisted as Partial<ConnectionState>;
+        const state = persisted as Partial<ConnectionState>;
+        if (!Array.isArray(state.connections)) {
+          return state;
+        }
+        return {
+          ...state,
+          connections: state.connections.map((conn) => {
+            if (!conn || typeof conn !== "object") return conn;
+            const { password: _pw, ...safeConn } = conn as DatabaseConnection;
+            void _pw;
+            return {
+              ...safeConn,
+              connectionUrl: redactConnectionUrlPassword(safeConn.connectionUrl),
+              status: "disconnected" as const,
+              requiresPassword: Boolean(safeConn.isLive),
+            };
+          }),
+        };
       },
     },
   ),

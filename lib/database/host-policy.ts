@@ -260,15 +260,19 @@ function isExplicitlyAllowed(host: string, allowedHosts = getAllowedHosts()): bo
   return allowedHosts.has(host);
 }
 
-function enforceProductionAllowlist(host: string): void {
+function enforceProductionAllowlist(host: string, isAuthenticated = false): void {
   if (process.env.NODE_ENV !== "production") return;
-  if (process.env.ALLOW_ANY_DB_HOST === "true") return;
   const allowedHosts = getAllowedHosts();
-  if (!allowedHosts.has(host)) {
+  if (allowedHosts.has(host)) return;
+  if (process.env.ALLOW_ANY_DB_HOST === "true") {
+    if (isAuthenticated) return;
     throw new Error(
-      `Host "${host}" is not in ALLOWED_DB_HOSTS. Set ALLOWED_DB_HOSTS or ALLOW_ANY_DB_HOST=true to permit remote hosts.`,
+      `Unauthorized: arbitrary database hosts via ALLOW_ANY_DB_HOST=true are blocked in production without authentication. Add "${host}" to ALLOWED_DB_HOSTS.`,
     );
   }
+  throw new Error(
+    `Host "${host}" is not in ALLOWED_DB_HOSTS. Set ALLOWED_DB_HOSTS to permit remote hosts.`,
+  );
 }
 
 function assertAddressAllowed(

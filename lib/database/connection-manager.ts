@@ -61,11 +61,42 @@ export async function removeConnectionConfig(
   await closePoolsForConnection(id);
 }
 
+export interface PoolConfigDefaults {
+  isServerless: boolean;
+  maxConnections: number;
+  idleTimeoutMillis: number;
+  connectionTimeoutMillis: number;
+  statementTimeoutMs: number;
+  allowExitOnIdle: boolean;
+}
+
+export function getPoolConfigDefaults(): PoolConfigDefaults {
+  const isServerless =
+    process.env.VERCEL === "1" || Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const rawMax = process.env.DATAGRIP_POOL_MAX?.trim();
+  const parsedMax = rawMax && /^\d+$/.test(rawMax) ? Number(rawMax) : Number.NaN;
+  const defaultMax = isServerless ? 2 : 5;
+  const maxConnections =
+    Number.isSafeInteger(parsedMax) && parsedMax >= 1
+      ? Math.min(parsedMax, 10)
+      : defaultMax;
+
+  return {
+    isServerless,
+    maxConnections,
+    idleTimeoutMillis: isServerless ? 15_000 : 60_000,
+    connectionTimeoutMillis: 8_000,
+    statementTimeoutMs: 30_000,
+    allowExitOnIdle: isServerless,
+  };
+}
+
 export function getPgPool(config: ServerConnectionConfig, database: string): PgPool {
   const key = `${config.id}::${database}`;
   const existing = store.pgPools.get(key);
   if (existing) return existing;
 
+  const defaults = getPoolConfigDefaults();
   const host = config.resolvedAddress ?? config.host;
   const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[");
   const ssl =
@@ -84,10 +115,11 @@ export function getPgPool(config: ServerConnectionConfig, database: string): PgP
     user: config.username,
     password: config.password,
     ssl,
-    max: 6,
-    idleTimeoutMillis: 60_000,
-    connectionTimeoutMillis: 8_000,
-    statement_timeout: 30_000,
+    max: defaults.maxConnections,
+    idleTimeoutMillis: defaults.idleTimeoutMillis,
+    connectionTimeoutMillis: defaults.connectionTimeoutMillis,
+    statement_timeout: defaults.statementTimeoutMs,
+    allowExitOnIdle: defaults.allowExitOnIdle,
     options: "-c timezone=UTC",
     // Return date/timestamp values as stored by PostgreSQL instead of letting
     // node-postgres coerce them through the process-local timezone.
@@ -113,6 +145,7 @@ export function getMysqlPool(
   const existing = store.mysqlPools.get(key);
   if (existing) return existing;
 
+  const defaults = getPoolConfigDefaults();
   const host = config.resolvedAddress ?? config.host;
   const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[");
   const ssl =
@@ -132,8 +165,10 @@ export function getMysqlPool(
     password: config.password,
     ssl,
     allowPublicKeyRetrieval: config.sslMode === "disable",
-    connectionLimit: 6,
-    connectTimeout: 8_000,
+    connectionLimit: defaults.maxConnections,
+    maxIdle: defaults.maxConnections,
+    idleTimeout: defaults.idleTimeoutMillis,
+    connectTimeout: defaults.connectionTimeoutMillis,
     supportBigNumbers: true,
     bigNumberStrings: true,
     timezone: "Z",

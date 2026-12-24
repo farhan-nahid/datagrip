@@ -10,7 +10,9 @@ import {
   sanitizeDbError,
   verifyCsrfOrigin,
 } from "@/lib/database/api-security";
+import { getPoolConfigDefaults } from "@/lib/database/connection-manager";
 import { assertSupportedDeploymentTopology } from "@/lib/database/deployment";
+import { resolveQueryTimeoutMs } from "@/lib/database/execution-manager";
 import { parseExplainRows } from "@/lib/database/explain-parser";
 import { resolveAndValidateHost, validateHostPolicy } from "@/lib/database/host-policy";
 import {
@@ -18,7 +20,10 @@ import {
   resolveQueryPage,
   wrapSqlForPagination,
 } from "@/lib/database/query-pagination";
-import { useConnectionStore } from "@/stores/connection-store";
+import {
+  redactConnectionUrlPassword,
+  useConnectionStore,
+} from "@/stores/connection-store";
 import { usePreferencesStore } from "@/stores/preferences-store";
 
 describe("SQL Identifier Quoting", () => {
@@ -478,5 +483,125 @@ describe("Zustand Stores (Visibility, Preferences & No Plaintext Password)", () 
       .connections.find((c) => c.id === conn.id);
     expect(updated?.selectedDatabases).toEqual(["postgres", "ak_hr_service"]);
     expect(updated?.databases.map((d) => d.name)).toEqual(["postgres", "ak_hr_service"]);
+  });
+
+  it("redacts embedded passwords from PostgreSQL, MySQL, and MariaDB connection URLs", () => {
+    const pg = redactConnectionUrlPassword(
+      "postgresql://app_user:s3cr3t@db.example.com:5432/prod_db?sslmode=require",
+    );
+    expect(pg).toBe("postgresql://app_user@db.example.com:5432/prod_db?sslmode=require");
+    expect(pg).not.toContain("s3cr3t");
+
+    const mysql = redactConnectionUrlPassword(
+      "mysql://admin:my%40pass@mysql.example.com:3306/app?password=leak&charset=utf8mb4",
+    );
+    expect(mysql).toBe("mysql://admin@mysql.example.com:3306/app?charset=utf8mb4");
+    expect(mysql).not.toContain("my%40pass");
+    expect(mysql).not.toContain("leak");
+
+    const maria = redactConnectionUrlPassword(
+      "mariadb://maria_user:hunter2@maria.example.com:3307/analytics",
+    );
+    expect(maria).toBe("mariadb://maria_user@maria.example.com:3307/analytics");
+    expect(maria).not.toContain("hunter2");
+  });
+
+  it("migrates persisted v1 connections by stripping passwords and redacting connection URLs", () => {
+    const migrate = useConnectionStore.persist.getOptions().migrate;
+    expect(migrate).toBeDefined();
+    const migrated = migrate!(
+      {
+        connections: [
+          {
+            id: "conn-1",
+            name: "Prod PG",
+            engine: "postgresql",
+            host: "db.example.com",
+            port: 5432,
+            database: "app",
+            username: "app_user",
+            password: "raw-password",
+            connectionUrl: "postgresql://app_user:url-secret@db.example.com:5432/app",
+            sslMode: "require",
+            status: "connected",
+            isLive: true,
+            databases: [],
+          },
+        ],
+        activeConnectionId: "conn-1",
+        activeDatabase: "app",
+        activeSchema: "public",
+      },
+      1,
+    ) as {
+      connections: Array<{
+        password?: string;
+        connectionUrl?: string;
+        status: string;
+        requiresPassword?: boolean;
+        host: string;
+        port: number;
+        username: string;
+        database: string;
+      }>;
+    };
+
+    const conn = migrated.connections[0];
+    expect(conn.password).toBeUndefined();
+    expect(conn.connectionUrl).toBe("postgresql://app_user@db.example.com:5432/app");
+    expect(conn.status).toBe("disconnected");
+    expect(conn.requiresPassword).toBe(true);
+    expect(conn.host).toBe("db.example.com");
+    expect(conn.port).toBe(5432);
+    expect(conn.username).toBe("app_user");
+    expect(conn.database).toBe("app");
+  });
+});
+
+describe("Production Host Security & Serverless Pool / Timeout Config", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("rejects arbitrary unauthenticated hosts even when ALLOW_ANY_DB_HOST=true in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("ALLOW_ANY_DB_HOST", "true");
+    expect(() => validateHostPolicy("8.8.8.8")).toThrow(/Unauthorized/i);
+
+    vi.stubEnv("ALLOWED_DB_HOSTS", "8.8.8.8");
+    expect(() => validateHostPolicy("8.8.8.8")).not.toThrow();
+    expect(() => validateHostPolicy("1.1.1.1")).toThrow(/Unauthorized/i);
+  });
+
+  it("uses smaller pool limits and shorter idle timeouts in serverless environments", () => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("AWS_LAMBDA_FUNCTION_NAME", "");
+    const localDefaults = getPoolConfigDefaults();
+    expect(localDefaults.isServerless).toBe(false);
+    expect(localDefaults.maxConnections).toBe(5);
+    expect(localDefaults.idleTimeoutMillis).toBe(60_000);
+    expect(localDefaults.allowExitOnIdle).toBe(false);
+
+    vi.stubEnv("VERCEL", "1");
+    const vercelDefaults = getPoolConfigDefaults();
+    expect(vercelDefaults.isServerless).toBe(true);
+    expect(vercelDefaults.maxConnections).toBe(2);
+    expect(vercelDefaults.idleTimeoutMillis).toBe(15_000);
+    expect(vercelDefaults.allowExitOnIdle).toBe(true);
+
+    vi.stubEnv("DATAGRIP_POOL_MAX", "3");
+    expect(getPoolConfigDefaults().maxConnections).toBe(3);
+  });
+
+  it("clamps query timeouts within serverless execution limits", () => {
+    vi.stubEnv("VERCEL", "1");
+    expect(resolveQueryTimeoutMs(undefined)).toBe(30_000);
+    expect(resolveQueryTimeoutMs(100)).toBe(500);
+    expect(resolveQueryTimeoutMs(15_000)).toBe(15_000);
+    expect(resolveQueryTimeoutMs(300_000)).toBe(55_000);
+
+    vi.stubEnv("VERCEL", "");
+    expect(resolveQueryTimeoutMs(120_000)).toBe(120_000);
+    expect(resolveQueryTimeoutMs(900_000)).toBe(300_000);
   });
 });
