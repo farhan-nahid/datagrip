@@ -2,6 +2,7 @@ import type { MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { getEnv } from "../config/env";
 import type { AppEnv } from "../types";
+import { resolveTrustedForwardedProto } from "../utils/proxy-trust";
 
 export const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 
@@ -21,6 +22,7 @@ export function securityHeadersMiddleware(): MiddlewareHandler<AppEnv> {
 export function verifyCsrfOrigin(
   request: Request,
   allowedOrigins: string[] = getEnv().corsOrigins,
+  remoteAddress?: string | null,
 ): void {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");
@@ -53,15 +55,10 @@ export function verifyCsrfOrigin(
     throw new HTTPException(403, { message: "Untrusted Origin header." });
   }
 
-  const trustProxy = process.env.DATAGRIP_TRUST_PROXY?.trim().toLowerCase() === "true";
-  const forwardedProto = trustProxy
-    ? request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase()
-    : undefined;
+  const forwardedProto = resolveTrustedForwardedProto(request.headers, remoteAddress);
   let requestProtocol: string;
   try {
-    requestProtocol = forwardedProto
-      ? `${forwardedProto}:`
-      : new URL(request.url).protocol;
+    requestProtocol = forwardedProto ?? new URL(request.url).protocol;
   } catch {
     throw new HTTPException(403, { message: "Invalid request URL." });
   }
@@ -121,7 +118,7 @@ export function csrfProtectionMiddleware(
       const hasCookie = Boolean(c.req.header("cookie"));
       const hasBearer = Boolean(c.req.header("authorization")?.startsWith("Bearer "));
       if (hasCookie || !hasBearer) {
-        verifyCsrfOrigin(c.req.raw, allowedOrigins);
+        verifyCsrfOrigin(c.req.raw, allowedOrigins, c.env?.remoteAddress);
       }
     }
     await next();

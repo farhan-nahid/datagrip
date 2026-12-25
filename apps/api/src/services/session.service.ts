@@ -6,6 +6,7 @@ import {
   rollbackTransactionsForSessionInternal,
 } from "../database";
 import { getRedisClient, type RedisLike } from "./redis.service";
+import { publishSessionInvalidation } from "./session-cleanup.service";
 
 export const SESSION_COOKIE_NAME = "datagrip_session";
 export const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -182,6 +183,7 @@ export class RedisSessionStore implements SessionStoreAdapter {
     const now = Date.now();
     if (record.revoked || now >= record.expiresAt) {
       await this.redis.del(this.keyFor(tokenHash));
+      await publishSessionInvalidation(this.redis, tokenHash, "expired");
       void cleanupSessionResources(record.sessionId);
       return null;
     }
@@ -205,6 +207,7 @@ export class RedisSessionStore implements SessionStoreAdapter {
     const deleted = await this.redis.del(key);
     const tombstoneMs = pttl > 0 ? pttl : DEFAULT_SESSION_TTL_MS;
     await this.redis.set(this.revokedKeyFor(tokenHash), "1", "PX", tombstoneMs);
+    await publishSessionInvalidation(this.redis, tokenHash, "revoked");
     await cleanupSessionResources(tokenHash);
     return deleted > 0;
   }

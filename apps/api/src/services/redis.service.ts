@@ -8,8 +8,49 @@ export interface RedisLike {
   pttl(key: string): Promise<number>;
   incr(key: string): Promise<number>;
   pexpire(key: string, ms: number): Promise<number>;
+  eval?(script: string, numkeys: number, ...args: (string | number)[]): Promise<unknown>;
+  publish?(channel: string, message: string): Promise<number>;
   ping(): Promise<string>;
   quit(): Promise<unknown>;
+}
+
+const RATE_LIMIT_LUA_SCRIPT = `
+local key = KEYS[1]
+local window = tonumber(ARGV[1])
+local count = redis.call("INCR", key)
+local ttl = redis.call("PTTL", key)
+if count == 1 or ttl < 0 then
+  redis.call("PEXPIRE", key, window)
+  ttl = window
+end
+return { count, ttl }
+`;
+
+export async function atomicIncrementRateLimit(
+  redis: RedisLike,
+  key: string,
+  windowMs: number,
+): Promise<{ count: number; ttlMs: number }> {
+  const safeWindowMs = Math.max(1, Math.floor(windowMs));
+  if (typeof redis.eval === "function") {
+    const result = await redis.eval(RATE_LIMIT_LUA_SCRIPT, 1, key, safeWindowMs);
+    if (Array.isArray(result) && result.length >= 2) {
+      const count = Number(result[0]);
+      const ttl = Number(result[1]);
+      return {
+        count: Number.isFinite(count) && count >= 1 ? count : 1,
+        ttlMs: Number.isFinite(ttl) && ttl > 0 ? ttl : safeWindowMs,
+      };
+    }
+  }
+  // Fallback for minimal test mocks without eval
+  const count = await redis.incr(key);
+  let ttl = await redis.pttl(key);
+  if (count === 1 || ttl < 0) {
+    await redis.pexpire(key, safeWindowMs);
+    ttl = safeWindowMs;
+  }
+  return { count, ttlMs: ttl > 0 ? ttl : safeWindowMs };
 }
 
 interface GlobalRedisState {
@@ -36,8 +77,9 @@ export function createRedisClient(redisUrl: string): Redis {
     enableReadyCheck: true,
     connectTimeout: 5_000,
     retryStrategy(times) {
-      if (times > 5) return null;
-      return Math.min(times * 200, 2_000);
+      // Keep reconnecting with bounded backoff so API instances recover
+      // automatically after a Redis restart or transient network outage.
+      return Math.min(times * 250, 5_000);
     },
   });
 

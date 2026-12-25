@@ -28,12 +28,14 @@ export {
   getPgPool,
   getPoolConfigDefaults,
   getPoolStats,
+  listActiveSessionIdsInConnectionManager,
   listConnectionsForSession,
   type PoolConfigDefaults,
   prepareValidatedConnectionConfig,
   registerConnectionConfig,
   removeConnectionConfig,
   removeConnectionsForSessionInternal,
+  removeExpiredConnectionsInternal,
 } from "./connection-manager";
 export {
   beginManagedTransaction,
@@ -44,6 +46,7 @@ export {
   executeManagedQuery,
   getExecutionStats,
   getManagedTransactionStatus,
+  listActiveSessionIdsInExecutionManager,
   type ManagedTransaction,
   resolveQueryTimeoutMs,
   rollbackManagedTransaction,

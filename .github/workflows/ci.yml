@@ -84,6 +84,16 @@ jobs:
             ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Verify production web build fails without NEXT_PUBLIC_API_URL
+        run: |
+          if NEXT_PUBLIC_API_URL="" bun run build:web 2>/dev/null; then
+            echo "ERROR: build:web should fail when NEXT_PUBLIC_API_URL is empty"
+            exit 1
+          fi
+      - name: Verify same-origin web build (NEXT_PUBLIC_API_URL=/)
+        run: bun run build:web
+        env:
+          NEXT_PUBLIC_API_URL: /
       - name: Build web (with standalone API URL)
         run: |
           if [ -z "${NEXT_PUBLIC_API_URL}" ]; then
@@ -105,41 +115,51 @@ jobs:
           retention-days: 1
 
   docker-smoke:
-    name: Docker production image & runtime smoke test
+    name: Docker Compose full-stack smoke test
     needs: [quality]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-      - name: Build API production Docker image
-        run: docker build -f apps/api/Dockerfile -t datagrip-api:ci .
-      - name: Verify API container runs as non-root user
+      - name: Validate Compose rejects missing NEXT_PUBLIC_API_URL
         run: |
-          UID_OUT=$(docker run --rm --entrypoint id datagrip-api:ci -u)
-          echo "Container UID: $UID_OUT"
-          test "$UID_OUT" != "0"
-      - name: Run Redis + API container smoke test
+          if NEXT_PUBLIC_API_URL="" docker compose --profile proxy config >/dev/null 2>&1; then
+            echo "ERROR: docker compose config should fail without NEXT_PUBLIC_API_URL"
+            exit 1
+          fi
+      - name: Build and start full Docker Compose stack (redis, api, web, proxy)
         run: |
-          docker network create datagrip-ci-net
-          docker run -d --name datagrip-ci-redis --network datagrip-ci-net redis:7-alpine
-          sleep 2
-          docker run -d --name datagrip-ci-api --network datagrip-ci-net -p 4000:4000 \
-            -e NODE_ENV=production \
-            -e DATAGRIP_DEPLOYMENT_MODE=distributed \
-            -e REDIS_URL=redis://datagrip-ci-redis:6379 \
-            -e DATAGRIP_CORS_ORIGINS=http://127.0.0.1:3000 \
-            datagrip-api:ci
+          NEXT_PUBLIC_API_URL=/ DATAGRIP_CORS_ORIGINS=http://127.0.0.1:8080 docker compose --profile proxy up -d --build --wait
+      - name: Verify non-root execution, Redis isolation, proxy routing, CSRF, and Redis persistence
+        env:
+          NEXT_PUBLIC_API_URL: /
+        run: |
+          set -euo pipefail
+          API_UID=$(docker compose --profile proxy exec -T api id -u)
+          WEB_UID=$(docker compose --profile proxy exec -T web id -u)
+          test "$API_UID" != "0"
+          test "$WEB_UID" != "0"
+          REDIS_PORTS=$(docker inspect "$(docker compose --profile proxy ps -q redis)" --format '{{json .NetworkSettings.Ports}}')
+          echo "$REDIS_PORTS" | grep -q '"HostPort"' && exit 1 || true
+          curl -fsS -o /dev/null http://127.0.0.1:8080/
+          curl -fsS http://127.0.0.1:8080/health
+          curl -fsS http://127.0.0.1:8080/health/ready
+          BAD_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:8080/api/auth/session -H "Origin: http://evil.example.com")
+          test "$BAD_CODE" = "403"
+          COOKIE_JAR=$(mktemp)
+          GOOD_CODE=$(curl -s -o /dev/null -w "%{http_code}" -c "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/auth/session -H "Origin: http://127.0.0.1:8080")
+          test "$GOOD_CODE" = "200"
+          docker compose --profile proxy restart redis
           for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:4000/health/ready; then
-              break
-            fi
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:4000/health
-          curl -fsS http://127.0.0.1:4000/health/ready
-          docker stop datagrip-ci-api datagrip-ci-redis
-          docker rm datagrip-ci-api datagrip-ci-redis
-          docker network rm datagrip-ci-net
+          AFTER_RESTART=$(curl -s -o /dev/null -w "%{http_code}" -b "$COOKIE_JAR" http://127.0.0.1:8080/api/auth/session)
+          test "$AFTER_RESTART" = "200"
+          rm -f "$COOKIE_JAR"
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: NEXT_PUBLIC_API_URL=/ docker compose --profile proxy down -v
 
   integration:
     name: Database & Redis integration tests

@@ -66,6 +66,8 @@ export async function prepareValidatedConnectionConfig(
 interface RegisteredConnection {
   config: ServerConnectionConfig;
   sessionId: string;
+  registeredAt: number;
+  lastUsedAt: number;
 }
 
 interface GlobalDbStore {
@@ -104,7 +106,13 @@ export function registerConnectionConfig(
   if (existing && existing.sessionId !== ownerSessionId) {
     throw new Error("Unauthorized: connection does not belong to the active session.");
   }
-  store.configs.set(config.id, { config, sessionId: ownerSessionId });
+  const now = Date.now();
+  store.configs.set(config.id, {
+    config,
+    sessionId: ownerSessionId,
+    registeredAt: existing?.registeredAt ?? now,
+    lastUsedAt: now,
+  });
 }
 
 export function getConnectionConfig(
@@ -117,6 +125,7 @@ export function getConnectionConfig(
   if (entry.sessionId !== ownerSessionId) {
     throw new Error("Unauthorized: connection does not belong to the active session.");
   }
+  entry.lastUsedAt = Date.now();
   return entry.config;
 }
 
@@ -160,6 +169,29 @@ export async function removeConnectionsForSessionInternal(
   }
   await Promise.all(removedIds.map((id) => closePoolsForConnection(id)));
   return removedIds;
+}
+
+export function listActiveSessionIdsInConnectionManager(): string[] {
+  const ids = new Set<string>();
+  for (const entry of store.configs.values()) {
+    ids.add(entry.sessionId);
+  }
+  return Array.from(ids);
+}
+
+export async function removeExpiredConnectionsInternal(
+  maxIdleMs: number,
+  now: number = Date.now(),
+): Promise<string[]> {
+  const expiredIds: string[] = [];
+  for (const [id, entry] of store.configs.entries()) {
+    if (now - entry.lastUsedAt >= maxIdleMs) {
+      store.configs.delete(id);
+      expiredIds.push(id);
+    }
+  }
+  await Promise.all(expiredIds.map((id) => closePoolsForConnection(id)));
+  return expiredIds;
 }
 
 export interface PoolConfigDefaults {

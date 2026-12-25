@@ -7,21 +7,17 @@ import {
   validateSession,
 } from "../services/session.service";
 import type { AppEnv } from "../types";
+import {
+  isTrustedProxyEnabled,
+  resolveTrustedForwardedProto,
+} from "../utils/proxy-trust";
 
-export function isTrustedProxyEnabled(): boolean {
-  return process.env.DATAGRIP_TRUST_PROXY?.trim().toLowerCase() === "true";
-}
+export { isTrustedProxyEnabled };
 
-export function isHttpsRequest(request: Request): boolean {
-  if (isTrustedProxyEnabled()) {
-    const forwardedProto = request.headers
-      .get("x-forwarded-proto")
-      ?.split(",")[0]
-      ?.trim()
-      .toLowerCase();
-    if (forwardedProto) {
-      return forwardedProto === "https";
-    }
+export function isHttpsRequest(request: Request, remoteAddress?: string | null): boolean {
+  const forwardedProto = resolveTrustedForwardedProto(request.headers, remoteAddress);
+  if (forwardedProto) {
+    return forwardedProto === "https:";
   }
   try {
     return new URL(request.url).protocol === "https:";
@@ -63,7 +59,8 @@ export function attachSessionCookie(
 ): void {
   const sameSite = getCookieSameSite();
   const domain = getCookieDomain();
-  const secure = sameSite === "None" ? true : isHttpsRequest(c.req.raw);
+  const secure =
+    sameSite === "None" ? true : isHttpsRequest(c.req.raw, c.env?.remoteAddress);
   setCookie(c, SESSION_COOKIE_NAME, rawToken, {
     httpOnly: true,
     sameSite,
@@ -77,7 +74,8 @@ export function attachSessionCookie(
 export function clearSessionCookie(c: Context<AppEnv>): void {
   const sameSite = getCookieSameSite();
   const domain = getCookieDomain();
-  const secure = sameSite === "None" ? true : isHttpsRequest(c.req.raw);
+  const secure =
+    sameSite === "None" ? true : isHttpsRequest(c.req.raw, c.env?.remoteAddress);
   deleteCookie(c, SESSION_COOKIE_NAME, {
     path: "/",
     httpOnly: true,

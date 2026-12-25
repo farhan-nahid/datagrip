@@ -1046,6 +1046,17 @@ export async function cleanupAllManagedState(): Promise<number> {
   return cleaned;
 }
 
+export function listActiveSessionIdsInExecutionManager(): string[] {
+  const ids = new Set<string>();
+  for (const tx of execStore.transactions.values()) {
+    ids.add(tx.sessionId);
+  }
+  for (const query of execStore.activeQueries.values()) {
+    ids.add(query.sessionId);
+  }
+  return Array.from(ids);
+}
+
 export function getExecutionStats(): {
   activeQueries: number;
   activeTransactions: number;

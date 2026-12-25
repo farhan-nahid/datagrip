@@ -1,3 +1,7 @@
+export interface AppBindings {
+  remoteAddress?: string;
+}
+
 export interface AppVariables {
   requestId: string;
   sessionId?: string;
@@ -5,5 +9,6 @@ export interface AppVariables {
 }
 
 export interface AppEnv {
+  Bindings: AppBindings;
   Variables: AppVariables;
 }

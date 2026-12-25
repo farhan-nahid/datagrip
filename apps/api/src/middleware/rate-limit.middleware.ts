@@ -1,7 +1,8 @@
 import type { MiddlewareHandler } from "hono";
 import { isDistributedMode } from "../config/deployment";
-import { getRedisClient } from "../services/redis.service";
+import { atomicIncrementRateLimit, getRedisClient } from "../services/redis.service";
 import type { AppEnv } from "../types";
+import { resolveClientIp } from "../utils/proxy-trust";
 
 export interface RateLimitOptions {
   bucket: string;
@@ -31,14 +32,13 @@ if (!globalForRateLimit.__datagripApiRateLimitStore) {
   globalForRateLimit.__datagripApiRateLimitStore = rateLimitStore;
 }
 
-function getClientIp(headers: Headers): string {
-  if (process.env.DATAGRIP_TRUST_PROXY?.trim().toLowerCase() === "true") {
-    const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) return forwarded;
-    const realIp = headers.get("x-real-ip")?.trim();
-    if (realIp) return realIp;
+function pruneExpiredInMemoryEntries(now: number): void {
+  if (rateLimitStore.entries.size < 1000) return;
+  for (const [k, v] of rateLimitStore.entries.entries()) {
+    if (now >= v.resetAt) {
+      rateLimitStore.entries.delete(k);
+    }
   }
-  return "127.0.0.1";
 }
 
 export function rateLimitMiddleware(
@@ -47,7 +47,7 @@ export function rateLimitMiddleware(
   return async (c, next) => {
     const now = Date.now();
     const sessionId = c.get("sessionId");
-    const ip = getClientIp(c.req.raw.headers);
+    const ip = resolveClientIp(c.req.raw.headers, c.env?.remoteAddress);
     const identity = sessionId ? `sess:${sessionId}` : `ip:${ip}`;
     const key = `datagrip:rl:${options.bucket}:${identity}`;
 
@@ -73,12 +73,9 @@ export function rateLimitMiddleware(
         );
       }
       try {
-        count = await redis.incr(key);
-        if (count === 1) {
-          await redis.pexpire(key, options.windowMs);
-        }
-        const ttl = await redis.pttl(key);
-        resetAt = now + (ttl > 0 ? ttl : options.windowMs);
+        const res = await atomicIncrementRateLimit(redis, key, options.windowMs);
+        count = res.count;
+        resetAt = now + res.ttlMs;
       } catch {
         return c.json(
           {
@@ -90,6 +87,7 @@ export function rateLimitMiddleware(
         );
       }
     } else {
+      pruneExpiredInMemoryEntries(now);
       let entry = rateLimitStore.entries.get(key);
       if (!entry || now >= entry.resetAt) {
         entry = { count: 0, resetAt: now + options.windowMs };

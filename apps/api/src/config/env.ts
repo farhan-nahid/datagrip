@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidTrustedProxyList } from "../utils/proxy-trust";
 
 const positiveIntFromEnv = z
   .string()
@@ -51,7 +52,13 @@ export const apiEnvSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((val) => val === "true"),
-    DATAGRIP_TRUSTED_PROXIES: z.string().default("127.0.0.1,::1"),
+    DATAGRIP_TRUSTED_PROXIES: z
+      .string()
+      .default("127.0.0.1,::1")
+      .refine((val) => isValidTrustedProxyList(val), {
+        message:
+          "DATAGRIP_TRUSTED_PROXIES must be a comma-separated list of valid IPv4/IPv6 addresses or CIDR ranges.",
+      }),
     DATAGRIP_COOKIE_DOMAIN: z.string().trim().optional(),
     DATAGRIP_COOKIE_SAME_SITE: z.enum(["Strict", "Lax", "None"]).default("Strict"),
     DATAGRIP_POOL_MAX: positiveIntFromEnv.optional(),

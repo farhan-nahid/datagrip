@@ -16,22 +16,28 @@ export function getApiBaseUrl(): string {
   if (!configured) {
     if (process.env.NODE_ENV === "production") {
       throw new ApiClientError(
-        "NEXT_PUBLIC_API_URL is required in production to connect to the standalone API.",
+        "NEXT_PUBLIC_API_URL is required in production (set an http(s) API URL or '/' for same-origin proxy).",
         500,
       );
     }
     return "";
   }
+  if (configured === "/" || configured.toLowerCase() === "same-origin") {
+    return "";
+  }
   const normalized = configured.replace(/\/+$/, "");
   if (normalized.startsWith("/")) {
-    return normalized;
+    throw new ApiClientError(
+      `Invalid NEXT_PUBLIC_API_URL "${configured}". Use "/" or "same-origin" for same-origin proxy mode, or a full http(s) URL.`,
+      500,
+    );
   }
   let parsed: URL;
   try {
     parsed = new URL(normalized);
   } catch {
     throw new ApiClientError(
-      `Invalid NEXT_PUBLIC_API_URL "${configured}". Must be an http(s) URL or relative path.`,
+      `Invalid NEXT_PUBLIC_API_URL "${configured}". Must be an http(s) URL, "/", or "same-origin".`,
       500,
     );
   }

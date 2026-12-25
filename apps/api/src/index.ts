@@ -3,6 +3,10 @@ import { assertSupportedDeploymentTopology } from "./config/deployment";
 import { getEnv } from "./config/env";
 import { cleanupAllManagedState, closeAllPools } from "./database";
 import { closeRedisClient } from "./services/redis.service";
+import {
+  createSessionCleanupCoordinator,
+  type SessionCleanupCoordinator,
+} from "./services/session-cleanup.service";
 import { logger } from "./utils/logger";
 
 export interface RunningApiServer {
@@ -20,10 +24,21 @@ export function startServer(): RunningApiServer {
 
   const app = createApp({ corsOrigins: env.corsOrigins });
 
+  let sessionCleanupCoordinator: SessionCleanupCoordinator | null = null;
+  if (env.REDIS_URL) {
+    sessionCleanupCoordinator = createSessionCleanupCoordinator({
+      redisUrl: env.REDIS_URL,
+    });
+    void sessionCleanupCoordinator.start();
+  }
+
   const server = Bun.serve({
     hostname: env.HOST,
     port: env.PORT,
-    fetch: app.fetch,
+    fetch(req, srv) {
+      const peer = srv.requestIP(req);
+      return app.fetch(req, { remoteAddress: peer?.address ?? undefined });
+    },
   });
 
   logger.info("DataGrip API server started", {
@@ -40,6 +55,7 @@ export function startServer(): RunningApiServer {
     logger.info("Shutting down DataGrip API server", { signal });
     try {
       server.stop();
+      await sessionCleanupCoordinator?.stop();
       const cleanedTransactions = await cleanupAllManagedState();
       await closeAllPools();
       await closeRedisClient();

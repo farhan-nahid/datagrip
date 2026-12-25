@@ -36,6 +36,20 @@ describe("Centralized Frontend API Client", () => {
 
     process.env.NEXT_PUBLIC_API_URL = "ftp://invalid.example.com";
     expect(() => getApiBaseUrl()).toThrow(/Invalid NEXT_PUBLIC_API_URL protocol/i);
+
+    process.env.NEXT_PUBLIC_API_URL = "/api";
+    expect(() => getApiBaseUrl()).toThrow(/Invalid NEXT_PUBLIC_API_URL/i);
+  });
+
+  it("supports explicit same-origin proxy configuration in production", () => {
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.NEXT_PUBLIC_API_URL = "/";
+    expect(getApiBaseUrl()).toBe("");
+    expect(buildApiUrl("/api/db/query")).toBe("/api/db/query");
+
+    process.env.NEXT_PUBLIC_API_URL = "same-origin";
+    expect(getApiBaseUrl()).toBe("");
+    expect(buildApiUrl("/api/auth/session")).toBe("/api/auth/session");
   });
 
   it("prefixes NEXT_PUBLIC_API_URL and strips trailing slashes when configured", () => {

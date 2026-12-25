@@ -2,7 +2,7 @@
 FROM oven/bun:1-alpine AS builder
 WORKDIR /app
 
-ARG NEXT_PUBLIC_API_URL=http://127.0.0.1:4000
+ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 ENV NODE_ENV=production
 
@@ -19,6 +19,7 @@ COPY packages/contracts packages/contracts
 COPY apps/web apps/web
 
 WORKDIR /app/apps/web
+RUN test -n "$NEXT_PUBLIC_API_URL" || (echo "ERROR: NEXT_PUBLIC_API_URL build arg is required in production" && exit 1)
 RUN bun run build
 
 # Stage 2: Non-root production runtime
