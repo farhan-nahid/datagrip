@@ -107,3 +107,35 @@ Moved the existing Next.js 16 application and its test/config files into `apps/w
 ## 9. Confirmation
 
 Frontend functionality, UI components, Zustand stores, Next.js API routes, and database adapters remain completely unchanged in `apps/web/`. No Hono endpoints, authentication changes, or backend removals were performed in Phase 1.
+
+---
+
+## 10. Phase 1 Acceptance Review Fixes
+
+### Issues Discovered
+
+1. **Tracked generated cache files & incomplete `.gitignore` patterns**: `.gitignore` only ignored root `/node_modules` and did not ignore `**/.vite/`, allowing `apps/web/node_modules/.vite/vitest/CACHEDIR.TAG` and `apps/web/node_modules/.vite/vitest/da39a3ee5e6b4b0d3255bfef95601890afd80709/results.json` to be tracked in git.
+2. **Missing `staging` push trigger in CI**: `.github/workflows/ci.yml` only triggered `push` on `main`, omitting `staging`.
+
+### Fixes Made
+
+- Updated `.gitignore` to ignore `**/node_modules/` and `**/.vite/`.
+- Removed tracked generated cache files from git index with `git rm -r --cached apps/web/node_modules/.vite/` (preserving local dependencies on disk).
+- Updated `.github/workflows/ci.yml` `on.push.branches` from `[main]` to `[main, staging]` while preserving `pull_request`, `workflow_dispatch`, and all existing CI jobs.
+
+### Post-Fix Verification
+
+| Command | Status | Notes |
+| --- | --- | --- |
+| `bun install --frozen-lockfile` | **PASS** | 433 installs checked across 542 packages, no lockfile changes |
+| `bun run lint` (`biome check .`) | **PASS** | 97 files checked, 0 errors |
+| `bun run typecheck` | **PASS** | `@datagrip/contracts` (37ms), `@datagrip/api` (50ms), `@datagrip/web` (842ms) |
+| `bun run test:unit` | **PASS** | 27/27 tests in `apps/web/tests/database-ide.test.ts` |
+| `bun run build:web` | **PASS** | Next.js 16.5.1 Turbopack build succeeded in 2.37s |
+| `git ls-files \| grep -E '(^\|/)node_modules/\|(^\|/)\.vite/'` | **PASS** | No tracked `node_modules` or `.vite` files |
+| `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"` | **PASS** | Valid YAML |
+
+### Remaining Limitations
+
+- Integration (`bun run test:integration`) and E2E (`bun run test:e2e`) suites remain unexecuted locally because the Docker daemon is not running in this environment.
+
