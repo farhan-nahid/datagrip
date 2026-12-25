@@ -296,6 +296,7 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
           executionId,
           timeoutMs: 500,
         });
+        running.catch(() => {});
         await waitForActiveQuery(executionId);
         const canceling = delay(460).then(() =>
           cancelActiveQuery(executionId, SESSION_A),
@@ -682,6 +683,7 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
             executionId: raceId,
             timeoutMs: 500,
           });
+          running.catch(() => {});
           await waitForActiveQuery(raceId);
           const canceling = delay(420).then(() => cancelActiveQuery(raceId, SESSION_A));
           const [settled, cancelSettled] = await Promise.allSettled([running, canceling]);
@@ -1064,6 +1066,7 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
             database: "dg_main",
             sql: "SELECT pg_sleep(0.2) AS slept, 'B' AS label;",
           });
+          otherSessionQuery.catch(() => {});
           try {
             await waitForActiveQuery(cancelId);
             await delay(50);

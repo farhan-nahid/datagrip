@@ -48,9 +48,13 @@ The Playwright WCAG 2.1 AA `color-contrast` violations traced to three compoundi
    - Added `await expect(page.getByRole("dialog")).toHaveCSS("opacity", "1")` in `tests/e2e/accessibility.spec.ts` so `axe-core` inspects the settled dialog rather than a mid-fade frame.
 4. **GitHub Actions CI & Playwright Config (`.github/workflows/ci.yml`, `playwright.config.ts`):**
    - Enabled `["html", { open: "never" }]` reporter and `screenshot: "only-on-failure"` in `playwright.config.ts` so `playwright-report/` and failure screenshots are actually generated for artifact upload.
-   - Added `actions/cache@v4` for `~/.bun/install/cache` keyed on `bun.lock` across all jobs.
-   - Added `needs: [quality]` for `build` and `integration`, and `needs: [quality, build]` for `e2e` (reusing the `.next` build artifact via `actions/upload-artifact@v4` / `actions/download-artifact@v4`).
+   - Added `actions/cache@v5` for `~/.bun/install/cache` keyed on `bun.lock` across all jobs.
+   - Upgraded GitHub Actions (`actions/checkout@v6`, `actions/cache@v5`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`) to Node.js 24-native versions to eliminate Node.js 20 deprecation warnings.
+   - Added `needs: [quality]` for `build` and `integration`, and `needs: [quality, build]` for `e2e` (reusing the `.next` build artifact via `actions/upload-artifact@v7` / `actions/download-artifact@v8`).
    - Added explicit `timeout-minutes` to all jobs (`10`, `15`, `25`), TCP healthcheck targets (`127.0.0.1`), `DATAGRIP_DEPLOYMENT_MODE: "single-instance"` in `e2e`, and separate uploads for `playwright-report` (`if: always()`) and `test-results` (`if: failure()`).
+5. **Pre-Hydration CSS Accent & Race Rejection Guards (`app/globals.css`, `tests/integration/database-hardening.test.ts`):**
+   - Aligned `--ide-accent` and `--sidebar-primary` in `:root` and `.dark` of `app/globals.css` from `#3574f0` (4.19:1 against `#ffffff`) to `#2563eb` (5.17:1 against `#ffffff`), matching `constants/themes.ts`.
+   - Attached `.catch(() => {})` on concurrent/race query promises in `tests/integration/database-hardening.test.ts` before `await waitForActiveQuery(...)` so an early timeout/rejection cannot surface as an unhandled promise rejection.
 
 ## Files Modified
 
@@ -72,8 +76,9 @@ The Playwright WCAG 2.1 AA `color-contrast` violations traced to three compoundi
 | `bun run typecheck` (`tsc --noEmit`) | `PASS` | 0 TypeScript errors |
 | `bun run test:unit` (`vitest run tests/database-ide.test.ts`) | `PASS` | 27/27 tests passed |
 | `bun run build` (`next build`) | `PASS` | Production build succeeded |
+| `.github/workflows/ci.yml` YAML validation (`yaml.safe_load`) | `PASS` | Valid YAML syntax |
 | Theme WCAG 2.1 AA contrast audit script | `PASS` | All 10 themes `>= 4.5:1` across tested foreground/background pairs |
-| Playwright Chromium a11y (no-DB specs: empty shell, connection dialog) | `PASS` | 2/2 passed |
+| Playwright Chromium a11y (no-DB specs: empty shell, connection dialog) | `PASS` | 2/2 passed (3x repeat: 6/6 passed) |
 | Playwright Firefox a11y | `BLOCKED` | Sandbox `CanCreateUserNamespace() clone() failure: ENOSYS` |
 | Playwright WebKit a11y | `BLOCKED` | Host missing `libavif16` and `libmanette-0.2-0` |
 | `bun run test:integration` (PostgreSQL 18, MySQL 8.4, MariaDB 11) | `BLOCKED` | Docker daemon not running in local environment (`/var/run/docker.sock` unavailable) |
