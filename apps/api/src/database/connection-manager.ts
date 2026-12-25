@@ -6,6 +6,33 @@ import type {
 } from "./adapters/database-adapter";
 import { MysqlAdapter } from "./adapters/mysql/mysql-adapter";
 import { PostgresAdapter } from "./adapters/postgres/postgres-adapter";
+import { resolveAndValidateHost, validateHostPolicy, validatePort } from "./host-policy";
+import {
+  resolveAndValidateHost,
+  validateHostPolicy,
+  validatePort,
+} from "./host-policy";
+
+function assertConfigHostPolicy(config: ServerConnectionConfig): void {
+  validatePort(config.port);
+  validateHostPolicy(config.host);
+  if (config.resolvedAddress !== undefined) {
+    validateHostPolicy(config.resolvedAddress);
+  }
+}
+
+export async function prepareValidatedConnectionConfig(
+  config: ServerConnectionConfig,
+  lookup?: Parameters<typeof resolveAndValidateHost>[1],
+): Promise<ServerConnectionConfig> {
+  validatePort(config.port);
+  const resolved = await resolveAndValidateHost(config.host, lookup);
+  return {
+    ...config,
+    host: resolved.host,
+    resolvedAddress: resolved.pinnedAddress,
+  };
+}
 
 interface RegisteredConnection {
   config: ServerConnectionConfig;
@@ -34,6 +61,7 @@ export function registerConnectionConfig(
   config: ServerConnectionConfig,
   sessionId: string,
 ): void {
+  assertConfigHostPolicy(config);
   store.configs.set(config.id, { config, sessionId });
 }
 
@@ -92,6 +120,7 @@ export function getPoolConfigDefaults(): PoolConfigDefaults {
 }
 
 export function getPgPool(config: ServerConnectionConfig, database: string): PgPool {
+  assertConfigHostPolicy(config);
   const key = `${config.id}::${database}`;
   const existing = store.pgPools.get(key);
   if (existing) return existing;
@@ -141,6 +170,7 @@ export function getMysqlPool(
   config: ServerConnectionConfig,
   database?: string,
 ): mysql.Pool {
+  assertConfigHostPolicy(config);
   const key = `${config.id}::${database ?? "__root__"}`;
   const existing = store.mysqlPools.get(key);
   if (existing) return existing;
@@ -240,6 +270,7 @@ export function getPoolStats(): {
 }
 
 export function getAdapterForConfig(config: ServerConnectionConfig): DatabaseAdapter {
+  assertConfigHostPolicy(config);
   if (config.engine === "postgresql") {
     return new PostgresAdapter(config);
   }

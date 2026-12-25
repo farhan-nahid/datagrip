@@ -29,6 +29,7 @@ export {
   getPoolConfigDefaults,
   getPoolStats,
   type PoolConfigDefaults,
+  prepareValidatedConnectionConfig,
   registerConnectionConfig,
   removeConnectionConfig,
 } from "./connection-manager";
