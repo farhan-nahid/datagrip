@@ -7,11 +7,6 @@ import type {
 import { MysqlAdapter } from "./adapters/mysql/mysql-adapter";
 import { PostgresAdapter } from "./adapters/postgres/postgres-adapter";
 import { resolveAndValidateHost, validateHostPolicy, validatePort } from "./host-policy";
-import {
-  resolveAndValidateHost,
-  validateHostPolicy,
-  validatePort,
-} from "./host-policy";
 
 function assertConfigHostPolicy(config: ServerConnectionConfig): void {
   validatePort(config.port);
