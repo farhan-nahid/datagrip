@@ -2,95 +2,80 @@
 
 ## Executive Summary
 
-This report documents the root-cause diagnosis, code/test/theme/workflow fixes, and verification results for the DataGrip GitHub Actions CI pipeline (`.github/workflows/ci.yml`).
+This report documents the root-cause diagnosis, code/test/workflow fixes, and verification results for the DataGrip GitHub Actions CI pipeline (`.github/workflows/ci.yml`), including the Run #7 failures on commit `2fde06d` (`51595256093`).
 
-All four database integration failure modes in `tests/integration/database-hardening.test.ts` traced back to a single pool-sizing mismatch introduced when default pool capacity was reduced to `5` (`getPoolConfigDefaults().maxConnections = 5` in `lib/database/connection-manager.ts`), combined with unawaited `expect(...).rejects` promises when an intermediate `await` threw before reaching the assertion.
-
-The Playwright WCAG 2.1 AA `color-contrast` violations traced to three compounding factors: missing `placeholder:opacity-100` on `Input` (causing Firefox's default `0.54` placeholder opacity to drop muted-foreground contrast below 4.5:1), sub-4.5:1 `mutedForeground` / `ideAccent` contrast pairs in several theme definitions in `constants/themes.ts` and `app/globals.css`, and `axe-core` sampling `DialogContent` mid-fade (`duration-100` `fade-in-0` over `bg-black/80` backdrop).
+Three distinct root causes were identified and fixed:
+1. **MySQL 8.4 & MariaDB 11 Timeout Isolation Regression (`lib/database/execution-manager.ts`, `app/api/db/query/route.ts`):** `executeManagedQuery()` unconditionally applied `resolveQueryTimeoutMs(timeoutMs)` (default `30_000` ms) even when `timeoutMs` was `undefined`, overwriting `max_execution_time` / `max_statement_time` to `30000` / `30` before `SELECT @@SESSION.<timeoutVar>` queries and making the base-timeout restore branch in `runOnPinnedTransaction()` unreachable.
+2. **MySQL 8.4 & MariaDB 11 Transaction Hardening >30s Timeout (`tests/integration/database-hardening.test.ts`):** When the timeout assertion threw inside `supports ownership-safe rollback/commit, timeout isolation in transactions, and connection loss cleanup`, the active transaction (`tx1`) was not rolled back before `finally` executed `DROP TABLE IF EXISTS ...`, causing `DROP TABLE` to block on the uncommitted transaction's metadata lock until Vitest's 30-second test timeout aborted the test.
+3. **Missing `.next` Build Artifact (`No files were found with the provided path: .next`):** `actions/upload-artifact` defaults `include-hidden-files` to `false`, so `path: .next` skipped the hidden `.next` directory and produced no `next-build` artifact for the `e2e` job.
 
 ## Root-Cause Analysis
 
-### 1. PostgreSQL Connection Pool Exhaustion (`timeout exceeded when trying to connect`)
+### 1. MySQL 8.4 & MariaDB 11 Timeout Restoration Assertion Failures
 
-- **Location:** `tests/integration/database-hardening.test.ts` (`withHeldPgClients`), `lib/database/connection-manager.ts` (`getPoolConfigDefaults`).
-- **Root Cause:** `getPoolConfigDefaults()` sets `maxConnections = 5` (non-serverless) and `connectionTimeoutMillis = 8_000`. `withHeldPgClients()` checked out all `5` connections (`for (let i = 0; i < 5; i++)`) and held them while `executeManagedQuery()` attempted `pool.connect()`, guaranteeing an 8-second pool acquisition timeout.
-
-### 2. MySQL 8.4 & MariaDB 11 Timeout Isolation Failure, Pool Saturation, and Cascade
-
-- **Location:** `tests/integration/database-hardening.test.ts` (`withHeldMysqlConnections`).
-- **Root Cause:** `withHeldMysqlConnections()` also checked out all `5` connections from `getMysqlPool()` (`connectionLimit = 5`). Because `mysql2` pools default to `waitForConnections: true` with no queue timeout, `executeManagedQuery()` hung indefinitely on `pool.getConnection()` until Vitest's `30_000` ms `testTimeout` aborted the test. Because `await fn()` never settled, `withHeldMysqlConnections`'s `finally` block did not release the 5 held connections, leaving the pool permanently exhausted for subsequent tests in the same `describe` block.
-
-### 3. MariaDB Cancellation Failure (`Timed out waiting for condition` / `Expected Query cancelled by user, Received Pool is closed`) & Unawaited Async Assertion
-
-- **Location:** `tests/integration/database-hardening.test.ts` (cancellation tests around lines 259, 344, 631, 1029).
+- **Location:** `lib/database/execution-manager.ts` (`executeManagedQuery`, `runOnPinnedTransaction`), `app/api/db/query/route.ts`.
 - **Root Cause:**
-  1. Because the preceding `withHeldMysqlConnections` test left all 5 pool connections held, `executeManagedQuery()` (`slow`) hung in `pool.getConnection()` and never registered in `activeQueries`, causing `waitForActiveQuery(cancelId)` to time out after 3,000 ms.
-  2. `const slowRejected = expect(slow).rejects.toThrow(/Query cancelled by user/)` was created before `await waitForActiveQuery(cancelId)` and only awaited afterward. When `waitForActiveQuery()` threw, `slowRejected` remained unawaited while the test exited.
-  3. `afterAll` then called `removeConnectionConfig()` -> `closePoolsForConnection()` -> `pool.end()`, causing the pending `slow` promise to reject with `Pool is closed`, which triggered the unawaited `slowRejected` assertion failure.
+  - Commit `dc7f616` introduced `const effectiveTimeoutMs = resolveQueryTimeoutMs(timeoutMs)` inside `executeManagedQuery()`, which returned `30_000` whenever `timeoutMs` was `undefined`.
+  - Unlike PostgreSQL (where `getPgPool` sets `statement_timeout: 30_000` at the pool level so the base setting is `"30s"`), MySQL 8.4 (`max_execution_time`) and MariaDB 11 (`max_statement_time`) default to `0` on pool connections.
+  - Because `executeManagedQuery()` always ran `SET SESSION max_execution_time = 30000` / `SET SESSION max_statement_time = 30.000` before executing any query, `SELECT @@SESSION.<timeoutVar>` returned `30000` / `30` instead of `0`, and `runOnPinnedTransaction()`'s `else if (tx.baseMysqlTimeout !== undefined)` restore branch became dead code.
 
-### 4. Playwright Accessibility `color-contrast` Violations
+### 2. MySQL 8.4 & MariaDB 11 Transaction Hardening >30s Hang
 
-- **Location:** `components/ui/input.tsx`, `components/ui/select.tsx`, `constants/themes.ts`, `app/globals.css`, `tests/e2e/accessibility.spec.ts`.
+- **Location:** `tests/integration/database-hardening.test.ts` (`supports ownership-safe rollback/commit, timeout isolation in transactions, and connection loss cleanup`).
 - **Root Cause:**
-  1. `Input` used `placeholder:text-muted-foreground` without `placeholder:opacity-100`; Firefox applies `opacity: 0.54` to `::placeholder` by default, dropping contrast below 4.5:1.
-  2. Several themes in `constants/themes.ts` (`light`, `dracula`, `nord`, `one-dark`, `github-dark`, `github-light`, `monokai`, `solarized-dark`, `solarized-light`) and `:root` in `app/globals.css` had `mutedForeground` or white-on-`ideAccent` ratios below WCAG 2.1 AA 4.5:1.
-  3. `tests/e2e/accessibility.spec.ts` ran `axe-core` immediately after `toBeVisible()` on the dialog title, which can match during `DialogContent`'s `duration-100` `fade-in-0` animation over `bg-black/80` (`DialogOverlay`), producing blended mid-animation colors (`#212325`, `#1d1e20`, `#71757c`, `#56575a`).
+  - When `expect(Number(setting.rows[0].v)).toBe(0)` failed inside `tx1`, `tx1` remained open with an uncommitted `INSERT` on `p9_tx_mysql` / `p9_tx_mariadb`.
+  - The test's `finally` block immediately ran `DROP TABLE IF EXISTS p9_tx_mysql` / `p9_tx_mariadb` without rolling back `tx1` first, causing `DROP TABLE` to wait indefinitely on the transaction's metadata lock until Vitest's 30-second timeout fired.
+
+### 3. Missing `.next` Build Artifact & Node.js 20 Deprecation Warnings
+
+- **Location:** `.github/workflows/ci.yml` (`build` and `e2e` jobs).
+- **Root Cause:**
+  - `actions/upload-artifact` sets `include-hidden-files: false` by default, so `path: .next` matched zero files and skipped uploading `next-build`, causing `actions/download-artifact` in `e2e` to fail with `Artifact not found for name: next-build`.
+  - Workflow actions were pinned to `@v4` (`actions/checkout@v4`, `actions/cache@v4`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`), which run on Node.js 20 and trigger deprecation warnings.
+
+### 4. Earlier Fixes Preserved from `2fde06d`
+
+- **Pool-Aware Held-Client Helpers (`tests/integration/database-hardening.test.ts`):** `withHeldPgClients` and `withHeldMysqlConnections` hold `maxConnections - 1` connections instead of exhausting the 5-connection pool.
+- **WCAG 2.1 AA Contrast & Placeholder Fixes (`constants/themes.ts`, `app/globals.css`, `components/ui/input.tsx`, `components/ui/select.tsx`, `tests/e2e/accessibility.spec.ts`):** `placeholder:opacity-100`, `data-placeholder:opacity-100`, >= 4.5:1 theme contrast pairs, and waiting for dialog `opacity: 1` before `axe-core` analysis.
 
 ## Fixes Implemented
 
-1. **Pool-Aware Held-Client Helpers (`tests/integration/database-hardening.test.ts`):**
-   - Updated `withHeldPgClients` and `withHeldMysqlConnections` to hold `Math.max(0, getPoolConfigDefaults().maxConnections - 1)` connections, forcing reuse of the single remaining pooled connection without exhausting the pool.
-2. **Safe Async Rejection Handling (`tests/integration/database-hardening.test.ts`):**
-   - Wrapped all four `expect(...).rejects.toThrow(/Query cancelled by user/)` blocks in `try / finally` so if an intermediate `await` (such as `waitForActiveQuery`) fails, the active query is cancelled and the `rejects` promise is always awaited before the test exits.
-3. **WCAG 2.1 AA Contrast & Placeholder Fixes (`app/globals.css`, `constants/themes.ts`, `components/ui/input.tsx`, `components/ui/select.tsx`, `tests/e2e/accessibility.spec.ts`):**
-   - Added `placeholder:opacity-100` to `Input` and `data-placeholder:opacity-100` to `SelectTrigger`.
-   - Adjusted `mutedForeground` and `ideAccent` across all 10 themes in `constants/themes.ts` and `:root` in `app/globals.css` so every `foreground`, `mutedForeground`, and `#ffffff` on `ideAccent` combination meets `>= 4.5:1` WCAG 2.1 AA contrast while preserving each theme's palette.
-   - Added `await expect(page.getByRole("dialog")).toHaveCSS("opacity", "1")` in `tests/e2e/accessibility.spec.ts` so `axe-core` inspects the settled dialog rather than a mid-fade frame.
-4. **GitHub Actions CI & Playwright Config (`.github/workflows/ci.yml`, `playwright.config.ts`):**
-   - Enabled `["html", { open: "never" }]` reporter and `screenshot: "only-on-failure"` in `playwright.config.ts` so `playwright-report/` and failure screenshots are actually generated for artifact upload.
-   - Added `actions/cache@v5` for `~/.bun/install/cache` keyed on `bun.lock` across all jobs.
-   - Upgraded GitHub Actions (`actions/checkout@v6`, `actions/cache@v5`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`) to Node.js 24-native versions to eliminate Node.js 20 deprecation warnings.
-   - Added `needs: [quality]` for `build` and `integration`, and `needs: [quality, build]` for `e2e` (reusing the `.next` build artifact via `actions/upload-artifact@v7` / `actions/download-artifact@v8`).
-   - Added explicit `timeout-minutes` to all jobs (`10`, `15`, `25`), TCP healthcheck targets (`127.0.0.1`), `DATAGRIP_DEPLOYMENT_MODE: "single-instance"` in `e2e`, and separate uploads for `playwright-report` (`if: always()`) and `test-results` (`if: failure()`).
-5. **Pre-Hydration CSS Accent & Race Rejection Guards (`app/globals.css`, `tests/integration/database-hardening.test.ts`):**
-   - Aligned `--ide-accent` and `--sidebar-primary` in `:root` and `.dark` of `app/globals.css` from `#3574f0` (4.19:1 against `#ffffff`) to `#2563eb` (5.17:1 against `#ffffff`), matching `constants/themes.ts`.
-   - Attached `.catch(() => {})` on concurrent/race query promises in `tests/integration/database-hardening.test.ts` before `await waitForActiveQuery(...)` so an early timeout/rejection cannot surface as an unhandled promise rejection.
+1. **Preserve Base Session Timeouts & Keep API Safety Cap (`lib/database/execution-manager.ts`, `app/api/db/query/route.ts`):**
+   - Updated `executeManagedQuery()` to only compute/apply `effectiveTimeoutMs` when `timeoutMs !== undefined`, preserving the connection's base timeout (`0` for MySQL/MariaDB, `30s` for PostgreSQL) and re-enabling `runOnPinnedTransaction()`'s base-timeout restoration branch when `timeoutMs` is omitted.
+   - Updated `POST /api/db/query` (`app/api/db/query/route.ts`) to pass `timeoutMs: resolveQueryTimeoutMs(body.timeoutMs)` so all HTTP API queries continue to receive the 30-second default and serverless 55-second cap.
+2. **Deterministic Transaction Rollback & Unhandled-Rejection Guards (`tests/integration/database-hardening.test.ts`):**
+   - Tracked `tx1`, `tx2`, and `tx3` in `txIds` and rolled back any active transactions in `finally` before executing `DROP TABLE IF EXISTS ${table}` so metadata locks cannot stall cleanup.
+   - Attached `.catch(() => {})` on concurrent/race query promises before `await waitForActiveQuery(...)` so early timeouts/rejections cannot surface as unhandled promise rejections.
+3. **Fix `.next` Artifact Transfer & Upgrade Actions to Node.js 24 (`.github/workflows/ci.yml`):**
+   - Added `include-hidden-files: true` and `if-no-files-found: error` to `Upload Next.js build artifact` so `.next` is uploaded and any missing build output fails loudly.
+   - Upgraded `actions/checkout@v6`, `actions/cache@v5`, `actions/upload-artifact@v7`, and `actions/download-artifact@v8` for Node.js 24 compatibility.
+4. **Pre-Hydration CSS Accent Alignment (`app/globals.css`):**
+   - Aligned `--ide-accent` and `--sidebar-primary` in `:root` and `.dark` to `#2563eb` (5.17:1 against `#ffffff`), matching `constants/themes.ts`.
 
 ## Files Modified
 
+- `lib/database/execution-manager.ts`
+- `app/api/db/query/route.ts`
 - `tests/integration/database-hardening.test.ts`
-- `constants/themes.ts`
-- `app/globals.css`
-- `components/ui/input.tsx`
-- `components/ui/select.tsx`
-- `tests/e2e/accessibility.spec.ts`
-- `playwright.config.ts`
 - `.github/workflows/ci.yml`
-- `CI_REPAIR_REPORT.md` (added)
+- `app/globals.css`
+- `CI_REPAIR_REPORT.md`
 
 ## Test Execution Results
 
 | Check / Suite | Status | Notes |
 | --- | --- | --- |
+| `python3 -c 'import yaml; yaml.safe_load(open(".github/workflows/ci.yml"))'` | `PASS` | Valid YAML syntax |
 | `bun run lint` (`biome check .`) | `PASS` | 95 files checked, 0 errors |
 | `bun run typecheck` (`tsc --noEmit`) | `PASS` | 0 TypeScript errors |
 | `bun run test:unit` (`vitest run tests/database-ide.test.ts`) | `PASS` | 27/27 tests passed |
-| `bun run build` (`next build`) | `PASS` | Production build succeeded |
-| `.github/workflows/ci.yml` YAML validation (`yaml.safe_load`) | `PASS` | Valid YAML syntax |
-| Theme WCAG 2.1 AA contrast audit script | `PASS` | All 10 themes `>= 4.5:1` across tested foreground/background pairs |
-| Playwright Chromium a11y (no-DB specs: empty shell, connection dialog) | `PASS` | 2/2 passed (3x repeat: 6/6 passed) |
-| Playwright Firefox a11y | `BLOCKED` | Sandbox `CanCreateUserNamespace() clone() failure: ENOSYS` |
-| Playwright WebKit a11y | `BLOCKED` | Host missing `libavif16` and `libmanette-0.2-0` |
-| `bun run test:integration` (PostgreSQL 18, MySQL 8.4, MariaDB 11) | `BLOCKED` | Docker daemon not running in local environment (`/var/run/docker.sock` unavailable) |
-| Playwright DB-dependent E2E specs | `BLOCKED` | Docker daemon not running in local environment |
+| `bun run build` (`next build`) | `PASS` | Production build succeeded; `.next/BUILD_ID` verified |
+| Playwright Chromium a11y (`empty IDE shell`, `connection dialog`, production `next start`) | `PASS` | 2/2 passed |
+| Playwright Firefox & WebKit a11y | `BLOCKED` | Sandbox `CanCreateUserNamespace() clone() failure: ENOSYS` (Firefox); missing `libavif16` / `libmanette-0.2-0` (WebKit) |
+| `bun run test:integration` (PostgreSQL 18, MySQL 8.4, MariaDB 11) | `NOT RUN` | Docker daemon is not running in this local environment |
+| Playwright DB-dependent E2E specs | `NOT RUN` | Docker daemon is not running in this local environment |
 | `bun run audit` | `BLOCKED` | Sandbox network disabled (`DNSResolveFailed` to `registry.npmjs.org`) |
 
-## Security Improvements
+## Remaining Known Issues
 
-- Preserved all CSRF, session ownership, host-policy SSRF, and parameterized SQL protections without weakening any validation.
-- Maintained least-privilege `permissions: contents: read` in `.github/workflows/ci.yml` and added `timeout-minutes` bounds on every CI job.
-- Kept dependency auditing (`bun run audit`) as an active, non-bypassed CI gate.
-
-## Remaining Risks
-
-- Database integration tests (`PostgreSQL 18`, `MySQL 8.4`, `MariaDB 11`), full cross-browser Playwright E2E (`Firefox`, `WebKit`), and `bun audit` could not be executed locally due to missing Docker daemon, browser OS/namespace dependencies, and sandboxed network access; they must be verified by the GitHub Actions CI run on push.
+- Full live-database integration tests (`PostgreSQL 18`, `MySQL 8.4`, `MariaDB 11`), cross-browser Playwright E2E (`Firefox`, `WebKit`), and `bun run audit` could not be executed locally due to the stopped Docker daemon, missing browser OS/namespace support, and offline sandbox; they must be verified by the GitHub Actions CI run on push.

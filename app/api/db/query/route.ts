@@ -8,7 +8,10 @@ import {
   verifyCsrfOrigin,
 } from "@/lib/database/api-security";
 import { getConnectionConfig } from "@/lib/database/connection-manager";
-import { executeManagedQuery } from "@/lib/database/execution-manager";
+import {
+  executeManagedQuery,
+  resolveQueryTimeoutMs,
+} from "@/lib/database/execution-manager";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -36,7 +39,7 @@ export async function POST(request: Request) {
       sql: body.sql,
       executionId: body.executionId,
       transactionId: body.transactionId,
-      timeoutMs: body.timeoutMs,
+      timeoutMs: resolveQueryTimeoutMs(body.timeoutMs),
       limit: body.limit,
       offset: body.offset,
     });

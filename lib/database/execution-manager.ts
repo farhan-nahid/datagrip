@@ -311,7 +311,8 @@ export async function executeManagedQuery(params: {
     offset,
   } = params;
   const page = resolveQueryPage(limit, offset);
-  const effectiveTimeoutMs = resolveQueryTimeoutMs(timeoutMs);
+  const effectiveTimeoutMs =
+    timeoutMs !== undefined ? resolveQueryTimeoutMs(timeoutMs) : undefined;
 
   // If running inside an active pinned transaction
   if (transactionId) {
@@ -374,7 +375,7 @@ export async function executeManagedQuery(params: {
       };
       registerActiveQuery(entry);
 
-      if (effectiveTimeoutMs >= 500) {
+      if (effectiveTimeoutMs !== undefined && effectiveTimeoutMs >= 500) {
         await client.query("SELECT set_config('statement_timeout', $1, false)", [
           String(effectiveTimeoutMs),
         ]);
@@ -471,7 +472,7 @@ export async function executeManagedQuery(params: {
       };
       registerActiveQuery(entry);
 
-      if (effectiveTimeoutMs >= 500) {
+      if (effectiveTimeoutMs !== undefined && effectiveTimeoutMs >= 500) {
         await conn.query(mysqlTimeoutAssignment(config.engine, effectiveTimeoutMs));
         stateChanged = true;
       }

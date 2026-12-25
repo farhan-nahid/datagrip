@@ -740,12 +740,14 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
             sql: `CREATE TABLE ${table} (id INT PRIMARY KEY, val VARCHAR(32));`,
           });
 
+          const txIds: string[] = [];
           try {
             const tx1 = await beginManagedTransaction({
               config,
               sessionId: SESSION_A,
               database: "dg_main",
             });
+            txIds.push(tx1.transactionId);
             await expect(
               executeManagedQuery({
                 config,
@@ -811,6 +813,7 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
               sessionId: SESSION_A,
               database: "dg_main",
             });
+            txIds.push(tx2.transactionId);
             await executeManagedQuery({
               config,
               sessionId: SESSION_A,
@@ -832,6 +835,7 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
               sessionId: SESSION_A,
               database: "dg_main",
             });
+            txIds.push(tx3.transactionId);
             await expect(
               executeManagedQuery({
                 config,
@@ -861,6 +865,11 @@ describe("Database Timeout, Cancellation, and Transaction Hardening", () => {
             });
             expect(Number(alive.rows[0].alive)).toBe(1);
           } finally {
+            await Promise.allSettled(
+              txIds.map((id) =>
+                rollbackManagedTransaction(id, SESSION_A).catch(() => {}),
+              ),
+            );
             await executeManagedQuery({
               config,
               sessionId: SESSION_A,
