@@ -2,7 +2,9 @@ import { expect, type Page, test } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
 
-const BASE_URL = "http://127.0.0.1:3000";
+const BASE_URL =
+  process.env.E2E_BASE_URL || `http://127.0.0.1:${process.env.E2E_WEB_PORT || "3000"}`;
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:4000";
 
 interface UiConnection {
   engine: "postgresql" | "mysql" | "mariadb";
@@ -493,7 +495,7 @@ test.describe("Database UI End-to-End", () => {
     const id1Row = await rowIndexForCellValue(page, "id", "1");
     await editGridCell(page, id1Row, "name", "local-stale");
     await expect(gridCell(page, id1Row, "name")).toContainText("local-stale");
-    const remote = await page.request.post(`${BASE_URL}/api/db/query`, {
+    const remote = await page.request.post(`${API_URL}/api/db/query`, {
       headers: { Origin: BASE_URL, "Content-Type": "application/json" },
       data: {
         connectionId: connId,
@@ -617,7 +619,10 @@ test.describe("Database UI End-to-End", () => {
       const pageB = await contextB.newPage();
       await pageB.goto("/");
       await expect(pageB.getByText("No database connections")).toBeVisible();
-      const foreign = await contextB.request.post(`${BASE_URL}/api/db/query`, {
+      await contextB.request.post(`${API_URL}/api/auth/session`, {
+        headers: { Origin: BASE_URL },
+      });
+      const foreign = await contextB.request.post(`${API_URL}/api/db/query`, {
         headers: { Origin: BASE_URL, "Content-Type": "application/json" },
         data: {
           connectionId: connId,

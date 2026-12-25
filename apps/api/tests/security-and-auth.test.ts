@@ -15,10 +15,16 @@ import {
   removeConnectionConfig,
   rollbackManagedTransaction,
 } from "../src/database";
-import { clearRateLimitsForTest, rateLimitMiddleware } from "../src/middleware/rate-limit.middleware";
+import {
+  clearRateLimitsForTest,
+  rateLimitMiddleware,
+} from "../src/middleware/rate-limit.middleware";
+import { type RedisLike, setRedisClientForTest } from "../src/services/redis.service";
 import {
   clearAllSessionsForTest,
   createSession,
+  hashSessionToken,
+  RedisSessionStore,
   revokeSession,
   rotateSession,
   validateSession,
@@ -38,26 +44,27 @@ afterEach(async () => {
   await closeAllPools();
   clearAllSessionsForTest();
   clearRateLimitsForTest();
+  setRedisClientForTest(null);
 });
 
 describe("Session Management & Authentication", () => {
   it("creates, validates, rotates (prevents fixation), expires, and revokes sessions", async () => {
-    const s1 = createSession(60_000);
-    expect(validateSession(s1.sessionId)?.sessionId).toBe(s1.sessionId);
+    const s1 = await createSession(60_000);
+    expect((await validateSession(s1.rawToken))?.sessionId).toBe(s1.sessionId);
 
     // Rejects arbitrary client-supplied session IDs (prevents fixation)
-    expect(validateSession("attacker-chosen-session-id-1234567890")).toBeNull();
+    expect(await validateSession("attacker-chosen-session-id-1234567890")).toBeNull();
 
     // Rotation invalidates the old session and issues a new one
-    const s2 = await rotateSession(s1.sessionId, 60_000);
+    const s2 = await rotateSession(s1.rawToken, 60_000);
     expect(s2.sessionId).not.toBe(s1.sessionId);
-    expect(validateSession(s1.sessionId)).toBeNull();
-    expect(validateSession(s2.sessionId)?.sessionId).toBe(s2.sessionId);
+    expect(await validateSession(s1.rawToken)).toBeNull();
+    expect((await validateSession(s2.rawToken))?.sessionId).toBe(s2.sessionId);
 
     // Expiration invalidates the session
-    const shortLived = createSession(5);
+    const shortLived = await createSession(5);
     await new Promise((r) => setTimeout(r, 15));
-    expect(validateSession(shortLived.sessionId)).toBeNull();
+    expect(await validateSession(shortLived.rawToken)).toBeNull();
 
     // Revocation invalidates session and cleans up owned connections
     const conn: ServerConnectionConfig = {
@@ -75,9 +82,74 @@ describe("Session Management & Authentication", () => {
     expect(getConnectionConfig("sess-revoke-conn", s2.sessionId)?.id).toBe(
       "sess-revoke-conn",
     );
-    await revokeSession(s2.sessionId);
-    expect(validateSession(s2.sessionId)).toBeNull();
+    await revokeSession(s2.rawToken);
+    expect(await validateSession(s2.rawToken)).toBeNull();
     expect(getConnectionConfig("sess-revoke-conn", s2.sessionId)).toBeUndefined();
+  });
+
+  it("supports RedisSessionStore with hashed tokens, TTL, rotation, and revocation", async () => {
+    const kv = new Map<string, { value: string; expiresAt: number }>();
+    const mockRedis: RedisLike = {
+      async get(key) {
+        const entry = kv.get(key);
+        if (!entry) return null;
+        if (Date.now() >= entry.expiresAt) {
+          kv.delete(key);
+          return null;
+        }
+        return entry.value;
+      },
+      async set(key, value, _mode, duration) {
+        kv.set(key, {
+          value,
+          expiresAt: Date.now() + (duration ?? 60_000),
+        });
+        return "OK";
+      },
+      async del(...keys) {
+        let count = 0;
+        for (const k of keys) {
+          if (kv.delete(k)) count++;
+        }
+        return count;
+      },
+      async pttl(key) {
+        const entry = kv.get(key);
+        return entry ? Math.max(1, entry.expiresAt - Date.now()) : -2;
+      },
+      async incr(key) {
+        const cur = Number(kv.get(key)?.value ?? 0) + 1;
+        kv.set(key, { value: String(cur), expiresAt: Date.now() + 60_000 });
+        return cur;
+      },
+      async pexpire(key, ms) {
+        const entry = kv.get(key);
+        if (!entry) return 0;
+        entry.expiresAt = Date.now() + ms;
+        return 1;
+      },
+      async ping() {
+        return "PONG";
+      },
+      async quit() {
+        return "OK";
+      },
+    };
+
+    const store = new RedisSessionStore(mockRedis);
+    const created = await store.create(60_000);
+    expect(kv.has(`datagrip:sess:${created.rawToken}`)).toBe(false);
+    expect(kv.has(`datagrip:sess:${hashSessionToken(created.rawToken)}`)).toBe(true);
+
+    const valid = await store.validate(created.rawToken);
+    expect(valid?.sessionId).toBe(created.sessionId);
+
+    const rotated = await store.rotate(created.rawToken, 60_000);
+    expect(await store.validate(created.rawToken)).toBeNull();
+    expect((await store.validate(rotated.rawToken))?.sessionId).toBe(rotated.sessionId);
+
+    await store.revoke(rotated.rawToken);
+    expect(await store.validate(rotated.rawToken)).toBeNull();
   });
 
   it("enforces mandatory sessionId on getConnectionConfig and removeConnectionConfig", async () => {
@@ -168,8 +240,8 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
   });
 
   it("3 & 7. Prevents cross-session connection access and never returns secrets in responses", async () => {
-    const sA = createSession();
-    const sB = createSession();
+    const sA = await createSession();
+    const sB = await createSession();
 
     const conn: ServerConnectionConfig = {
       id: "sec-conn-1",
@@ -187,7 +259,7 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
 
     // Session A lists connections -> password & connectionUrl are NOT exposed
     const listA = await app.request("/api/db/connections", {
-      headers: { Cookie: `datagrip_session=${sA.sessionId}` },
+      headers: { Cookie: `datagrip_session=${sA.rawToken}` },
     });
     expect(listA.status).toBe(200);
     const bodyA = await listA.text();
@@ -195,7 +267,7 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
 
     // Session B cannot read or delete Session A's connection
     const getB = await app.request("/api/db/connections/sec-conn-1", {
-      headers: { Cookie: `datagrip_session=${sB.sessionId}` },
+      headers: { Cookie: `datagrip_session=${sB.rawToken}` },
     });
     expect(getB.status).toBe(403);
 
@@ -204,15 +276,15 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
       headers: {
         Origin: ORIGIN,
         Host: "localhost:4000",
-        Cookie: `datagrip_session=${sB.sessionId}`,
+        Cookie: `datagrip_session=${sB.rawToken}`,
       },
     });
     expect(delB.status).toBe(403);
   });
 
   it("4 & 5. Prevents cross-session query cancellation and cross-session transaction commit/rollback", async () => {
-    const sA = createSession();
-    const sB = createSession();
+    const sA = await createSession();
+    const sB = await createSession();
     const conn: ServerConnectionConfig = {
       id: "sec-tx-conn",
       name: "Mock PG",
@@ -257,7 +329,7 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
         Origin: ORIGIN,
         Host: "localhost:4000",
         "Content-Type": "application/json",
-        Cookie: `datagrip_session=${sB.sessionId}`,
+        Cookie: `datagrip_session=${sB.rawToken}`,
       },
       body: JSON.stringify({ action: "commit", transactionId: tx.transactionId }),
     });
@@ -276,7 +348,7 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
         Origin: ORIGIN,
         Host: "localhost:4000",
         "Content-Type": "application/json",
-        Cookie: `datagrip_session=${sB.sessionId}`,
+        Cookie: `datagrip_session=${sB.rawToken}`,
       },
       body: JSON.stringify({ executionId: "non-existent-or-foreign" }),
     });
@@ -294,14 +366,14 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
   });
 
   it("8. Protects cookie-authenticated state-changing requests against CSRF", async () => {
-    const s = createSession();
+    const s = await createSession();
 
     const missingOrigin = await app.request("/api/db/query", {
       method: "POST",
       headers: {
         Host: "localhost:4000",
         "Content-Type": "application/json",
-        Cookie: `datagrip_session=${s.sessionId}`,
+        Cookie: `datagrip_session=${s.rawToken}`,
       },
       body: JSON.stringify({
         connectionId: "c1",
@@ -317,7 +389,7 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
         Origin: "http://evil.attacker.example",
         Host: "localhost:4000",
         "Content-Type": "application/json",
-        Cookie: `datagrip_session=${s.sessionId}`,
+        Cookie: `datagrip_session=${s.rawToken}`,
       },
       body: JSON.stringify({
         connectionId: "c1",
@@ -348,7 +420,7 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(res.headers.get("X-Frame-Options")).toBe("DENY");
 
-    const s = createSession();
+    const s = await createSession();
     const oversized = await app.request("/api/db/query", {
       method: "POST",
       headers: {
@@ -356,7 +428,7 @@ describe("Security Regression Suite (10 Mandatory Controls)", () => {
         Host: "localhost:4000",
         "Content-Type": "application/json",
         "Content-Length": String(3 * 1024 * 1024),
-        Cookie: `datagrip_session=${s.sessionId}`,
+        Cookie: `datagrip_session=${s.rawToken}`,
       },
       body: "{}",
     });

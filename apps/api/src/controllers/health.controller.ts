@@ -7,7 +7,7 @@ export function getHealth(c: Context<AppEnv>): Response {
   return c.json(payload, 200);
 }
 
-export function getReadiness(c: Context<AppEnv>): Response {
-  const payload = getReadinessStatus();
+export async function getReadiness(c: Context<AppEnv>): Promise<Response> {
+  const payload = await getReadinessStatus();
   return c.json(payload, payload.ok ? 200 : 503);
 }

@@ -14,7 +14,7 @@ import type { AppEnv } from "../types";
 export async function createOrRotateSessionController(c: Context<AppEnv>) {
   const existingToken = extractSessionToken(c);
   const session = await rotateSession(existingToken);
-  attachSessionCookie(c, session.sessionId, session.expiresAt);
+  attachSessionCookie(c, session.rawToken, session.expiresAt);
   return c.json({
     ok: true,
     authenticated: true,
@@ -23,9 +23,9 @@ export async function createOrRotateSessionController(c: Context<AppEnv>) {
   });
 }
 
-export function getSessionStatusController(c: Context<AppEnv>) {
+export async function getSessionStatusController(c: Context<AppEnv>) {
   const token = extractSessionToken(c);
-  const session = validateSession(token);
+  const session = await validateSession(token);
   if (!session) {
     if (token) {
       clearSessionCookie(c);

@@ -18,7 +18,7 @@ export async function postConnectionActionController(c: Context<AppEnv>) {
 
   // Disconnect requires an already authenticated session; connect/test may
   // bootstrap a brand-new server-side session when no cookie is present.
-  const session = bootstrapOrValidateSession(c);
+  const session = await bootstrapOrValidateSession(c);
   if (body.action === "disconnect" && session.isNew) {
     throw new HTTPException(401, {
       message: "Authentication required. Please establish a valid session.",

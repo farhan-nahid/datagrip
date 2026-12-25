@@ -53,11 +53,10 @@ export function verifyCsrfOrigin(
     throw new HTTPException(403, { message: "Untrusted Origin header." });
   }
 
-  const forwardedProto = request.headers
-    .get("x-forwarded-proto")
-    ?.split(",")[0]
-    ?.trim()
-    .toLowerCase();
+  const trustProxy = process.env.DATAGRIP_TRUST_PROXY?.trim().toLowerCase() === "true";
+  const forwardedProto = trustProxy
+    ? request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase()
+    : undefined;
   let requestProtocol: string;
   try {
     requestProtocol = forwardedProto

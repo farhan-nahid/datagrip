@@ -2,6 +2,7 @@ import { createApp } from "./app";
 import { assertSupportedDeploymentTopology } from "./config/deployment";
 import { getEnv } from "./config/env";
 import { cleanupAllManagedState, closeAllPools } from "./database";
+import { closeRedisClient } from "./services/redis.service";
 import { logger } from "./utils/logger";
 
 export interface RunningApiServer {
@@ -11,7 +12,11 @@ export interface RunningApiServer {
 
 export function startServer(): RunningApiServer {
   const env = getEnv();
-  assertSupportedDeploymentTopology(env.DATAGRIP_DEPLOYMENT_MODE);
+  assertSupportedDeploymentTopology(
+    env.DATAGRIP_DEPLOYMENT_MODE,
+    env.REDIS_URL,
+    env.NODE_ENV,
+  );
 
   const app = createApp({ corsOrigins: env.corsOrigins });
 
@@ -37,6 +42,7 @@ export function startServer(): RunningApiServer {
       server.stop();
       const cleanedTransactions = await cleanupAllManagedState();
       await closeAllPools();
+      await closeRedisClient();
       logger.info("DataGrip API server shutdown complete", {
         cleanedTransactions,
       });

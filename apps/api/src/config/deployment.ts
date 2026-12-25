@@ -1,15 +1,11 @@
-/**
- * DataGrip-style server state (session connection configs, pooled connections,
- * active query handles, and managed transactions) lives in process memory.
- * It is intentionally single-process only.
- *
- * Horizontal scaling / multiple API instances is not supported because a
- * request routed to a different instance cannot see or cancel another
- * instance's connections, queries, or transactions. Deploy with exactly one
- * application instance. Setting DATAGRIP_DEPLOYMENT_MODE to a value other than
- * "single" / "single-instance" fails closed at the API boundary.
- */
-export const SUPPORTED_DEPLOYMENT_TOPOLOGY = "single-instance" as const;
+export const SUPPORTED_DEPLOYMENT_TOPOLOGY = "distributed" as const;
+
+const SUPPORTED_MODES = new Set([
+  "single",
+  "single-instance",
+  "distributed",
+  "multi-instance",
+]);
 
 export function getDeploymentMode(
   rawMode: string | undefined = process.env.DATAGRIP_DEPLOYMENT_MODE,
@@ -17,13 +13,30 @@ export function getDeploymentMode(
   return (rawMode ?? "single-instance").trim().toLowerCase();
 }
 
+export function isDistributedMode(
+  rawMode: string | undefined = process.env.DATAGRIP_DEPLOYMENT_MODE,
+): boolean {
+  const mode = getDeploymentMode(rawMode);
+  return mode === "distributed" || mode === "multi-instance";
+}
+
 export function assertSupportedDeploymentTopology(
   rawMode: string | undefined = process.env.DATAGRIP_DEPLOYMENT_MODE,
+  redisUrl: string | undefined = process.env.REDIS_URL,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
 ): void {
   const mode = getDeploymentMode(rawMode);
-  if (mode !== "single" && mode !== "single-instance") {
+  if (!SUPPORTED_MODES.has(mode)) {
     throw new Error(
-      `Unsupported deployment topology "${mode}". This build keeps database sessions, active queries, and transactions in process memory and supports only a single application instance.`,
+      `Unsupported deployment topology "${mode}". Supported modes are "single-instance" (dev/test) and "distributed" / "multi-instance" (with Redis).`,
+    );
+  }
+  if (
+    (mode === "distributed" || mode === "multi-instance" || nodeEnv === "production") &&
+    !redisUrl?.trim()
+  ) {
+    throw new Error(
+      `Unsupported deployment topology: REDIS_URL is required in ${nodeEnv === "production" ? "production" : mode} mode.`,
     );
   }
 }

@@ -1,0 +1,88 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # Internal network only — never expose Redis publicly
+    networks:
+      - datagrip_internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 4000
+      DATAGRIP_DEPLOYMENT_MODE: distributed
+      REDIS_URL: redis://redis:6379
+      DATAGRIP_CORS_ORIGINS: ${DATAGRIP_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      DATAGRIP_SESSION_TTL_MS: ${DATAGRIP_SESSION_TTL_MS:-86400000}
+      DATAGRIP_TRUST_PROXY: ${DATAGRIP_TRUST_PROXY:-true}
+      DATAGRIP_COOKIE_SAME_SITE: ${DATAGRIP_COOKIE_SAME_SITE:-Strict}
+      DATAGRIP_BLOCK_PRIVATE_NETWORKS: ${DATAGRIP_BLOCK_PRIVATE_NETWORKS:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "127.0.0.1:4000:4000"
+    networks:
+      - datagrip_internal
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:4000/health/ready').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:4000}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:4000}
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - datagrip_internal
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  proxy:
+    image: nginx:1.27-alpine
+    profiles: ["proxy"]
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - datagrip_internal
+
+networks:
+  datagrip_internal:
+    driver: bridge

@@ -41,7 +41,19 @@ export function resolveErrorStatus(error: unknown): ContentfulStatusCode {
     message.includes("not configured yet") ||
     message.includes("Cannot drop") ||
     message.includes("no primary key") ||
-    message.includes("Operation ")
+    message.includes("Operation ") ||
+    message.includes("cancelled") ||
+    message.includes("timeout")
+  ) {
+    return 400;
+  }
+  const dbErr = error as { code?: unknown; sqlState?: unknown; errno?: unknown } | null;
+  if (
+    dbErr &&
+    (typeof dbErr.sqlState === "string" ||
+      typeof dbErr.errno === "number" ||
+      (typeof dbErr.code === "string" &&
+        (/^[0-9A-Z]{5}$/.test(dbErr.code) || dbErr.code.startsWith("ER_"))))
   ) {
     return 400;
   }

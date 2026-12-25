@@ -9,11 +9,12 @@
     "build": "bun build src/index.ts --outdir dist --target bun",
     "typecheck": "tsc --noEmit",
     "test": "bun test tests/app.test.ts tests/config.test.ts tests/database-engine.test.ts tests/host-policy.test.ts tests/query-pagination.test.ts tests/security-and-auth.test.ts",
-    "test:integration": "bun test tests/integration/db-engine.integration.test.ts tests/integration/api-http.integration.test.ts"
+    "test:integration": "bun test tests/integration/db-engine.integration.test.ts tests/integration/api-http.integration.test.ts tests/integration/redis-session.integration.test.ts"
   },
   "dependencies": {
     "@datagrip/contracts": "workspace:*",
     "hono": "^5.0.5",
+    "ioredis": "^6.2.0",
     "mysql2": "^3.27.0",
     "pg": "^8.23.1",
     "zod": "^4.6.7"

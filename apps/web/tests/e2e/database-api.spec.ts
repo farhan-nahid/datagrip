@@ -5,7 +5,9 @@ import {
   test,
 } from "@playwright/test";
 
-const BASE_URL = "http://127.0.0.1:3000";
+const BASE_URL =
+  process.env.E2E_BASE_URL || `http://127.0.0.1:${process.env.E2E_WEB_PORT || "3000"}`;
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:4000";
 
 type Engine = "postgresql" | "mysql" | "mariadb";
 
@@ -57,7 +59,7 @@ function newSession(
 ): Promise<APIRequestContext> {
   const origin = options && "origin" in options ? options.origin : BASE_URL;
   return playwright.request.newContext({
-    baseURL: BASE_URL,
+    baseURL: API_URL,
     extraHTTPHeaders: origin ? { Origin: origin } : {},
   });
 }
@@ -620,7 +622,7 @@ test.describe("HTTP CSRF and Session Isolation", () => {
           },
         },
       });
-      expect(missing.status()).toBe(400);
+      expect(missing.status()).toBe(403);
       expect((await missing.json()).error).toMatch(/Missing Origin/i);
 
       const cross = await crossOrigin.post("/api/db/connections", {
@@ -639,7 +641,7 @@ test.describe("HTTP CSRF and Session Isolation", () => {
           },
         },
       });
-      expect(cross.status()).toBe(400);
+      expect(cross.status()).toBe(403);
       expect((await cross.json()).error).toMatch(/Cross-origin/i);
     } finally {
       await noOrigin.dispose();
@@ -654,6 +656,7 @@ test.describe("HTTP CSRF and Session Isolation", () => {
     const sessionA = await newSession(playwright);
     const sessionB = await newSession(playwright);
     try {
+      await sessionB.post("/api/auth/session");
       const connectionId = `p9-http-isolation-${Date.now()}`;
       await connectSession(sessionA, pg, connectionId);
       const { table } = await createGridTables(

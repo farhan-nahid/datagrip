@@ -125,3 +125,20 @@ Exposes `127.0.0.1:54329` (PostgreSQL 18), `127.0.0.1:33069` (MySQL 8.4), and `1
 - **CSRF & Body Limits:** `verifyCsrfOrigin` enforces same-origin `Origin` checks; `parseJsonWithLimit` caps payloads at 2 MB; all routes validate inputs with Zod.
 - **SSRF Protection:** `host-policy.ts` blocks cloud metadata endpoints (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) with DNS resolution pinning.
 - **SQL Safety:** Parameterized queries for values and `quotePgIdent` / `quoteMysqlIdent` for identifiers; `DropDatabaseDialog` requires typing the exact database name.
+
+## Standalone API & Docker Deployment
+
+The IDE runs as a decoupled Next.js 16 frontend (`apps/web`) and standalone Bun + Hono API (`apps/api`) backed by Redis for distributed session and rate-limit state:
+
+1. Copy `.env.example` to `.env` and configure `NEXT_PUBLIC_API_URL`, `DATAGRIP_CORS_ORIGINS`, and `REDIS_URL`.
+2. Start the full stack (Redis + API + Web):
+   ```bash
+   docker compose up -d --build
+   ```
+3. Optional same-origin reverse proxy (Nginx on port `8080`):
+   ```bash
+   docker compose --profile proxy up -d --build
+   ```
+4. Verify API liveness and readiness:
+   - `GET /health` → `200 OK`
+   - `GET /health/ready` → `200 OK` (validates environment, topology, database drivers, contracts, and Redis connectivity)

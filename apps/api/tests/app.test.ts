@@ -55,11 +55,12 @@ describe("Hono Application & Health Endpoints", () => {
     };
     expect(body.ok).toBe(true);
     expect(body.status).toBe("ready");
-    expect(body.supportedTopology).toBe("single-instance");
+    expect(body.supportedTopology).toBe("distributed");
     expect(body.checks.environment.ok).toBe(true);
     expect(body.checks.topology.ok).toBe(true);
     expect(body.checks.drivers.ok).toBe(true);
     expect(body.checks.contracts.ok).toBe(true);
+    expect(body.checks.redis.ok).toBe(true);
     expect(typeof body.memoryStore.pgPools).toBe("number");
   });
 

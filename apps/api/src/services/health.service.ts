@@ -11,6 +11,7 @@ import {
   getRuntimeMemorySummary,
   type RuntimeMemorySummary,
 } from "../repositories/health.repository";
+import { checkRedisHealth } from "./redis.service";
 
 export interface LivenessPayload {
   ok: true;
@@ -37,6 +38,7 @@ export interface ReadinessPayload {
     topology: ReadinessCheck;
     drivers: ReadinessCheck;
     contracts: ReadinessCheck;
+    redis: ReadinessCheck;
   };
   memoryStore: RuntimeMemorySummary;
   timestamp: string;
@@ -53,7 +55,7 @@ export function getLivenessStatus(): LivenessPayload {
   };
 }
 
-export function getReadinessStatus(): ReadinessPayload {
+export async function getReadinessStatus(): Promise<ReadinessPayload> {
   let envCheck: ReadinessCheck = { ok: true, detail: "validated" };
   try {
     validateEnv();
@@ -81,7 +83,18 @@ export function getReadinessStatus(): ReadinessPayload {
     detail: contractsOk ? "@datagrip/contracts loaded" : "contracts unavailable",
   };
 
-  const allOk = envCheck.ok && topologyCheck.ok && driversCheck.ok && contractsCheck.ok;
+  const redisHealth = await checkRedisHealth();
+  const redisCheck: ReadinessCheck = {
+    ok: redisHealth.ok,
+    detail: redisHealth.detail,
+  };
+
+  const allOk =
+    envCheck.ok &&
+    topologyCheck.ok &&
+    driversCheck.ok &&
+    contractsCheck.ok &&
+    redisCheck.ok;
 
   return {
     ok: allOk,
@@ -94,6 +107,7 @@ export function getReadinessStatus(): ReadinessPayload {
       topology: topologyCheck,
       drivers: driversCheck,
       contracts: contractsCheck,
+      redis: redisCheck,
     },
     memoryStore: getRuntimeMemorySummary(),
     timestamp: new Date().toISOString(),

@@ -1,4 +1,6 @@
 import type { MiddlewareHandler } from "hono";
+import { isDistributedMode } from "../config/deployment";
+import { getRedisClient } from "../services/redis.service";
 import type { AppEnv } from "../types";
 
 export interface RateLimitOptions {
@@ -30,10 +32,12 @@ if (!globalForRateLimit.__datagripApiRateLimitStore) {
 }
 
 function getClientIp(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (forwarded) return forwarded;
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
+  if (process.env.DATAGRIP_TRUST_PROXY?.trim().toLowerCase() === "true") {
+    const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+    if (forwarded) return forwarded;
+    const realIp = headers.get("x-real-ip")?.trim();
+    if (realIp) return realIp;
+  }
   return "127.0.0.1";
 }
 
@@ -45,22 +49,64 @@ export function rateLimitMiddleware(
     const sessionId = c.get("sessionId");
     const ip = getClientIp(c.req.raw.headers);
     const identity = sessionId ? `sess:${sessionId}` : `ip:${ip}`;
-    const key = `${options.bucket}:${identity}`;
+    const key = `datagrip:rl:${options.bucket}:${identity}`;
 
-    let entry = rateLimitStore.entries.get(key);
-    if (!entry || now >= entry.resetAt) {
-      entry = { count: 0, resetAt: now + options.windowMs };
-      rateLimitStore.entries.set(key, entry);
+    const redisUrl = process.env.REDIS_URL?.trim();
+    const mustUseRedis =
+      process.env.NODE_ENV === "production" ||
+      isDistributedMode(process.env.DATAGRIP_DEPLOYMENT_MODE) ||
+      Boolean(redisUrl);
+
+    let count: number;
+    let resetAt: number;
+
+    if (mustUseRedis) {
+      const redis = getRedisClient(redisUrl);
+      if (!redis) {
+        return c.json(
+          {
+            ok: false,
+            error: "Rate limiter unavailable (Redis connection missing).",
+            requestId: c.get("requestId"),
+          },
+          503,
+        );
+      }
+      try {
+        count = await redis.incr(key);
+        if (count === 1) {
+          await redis.pexpire(key, options.windowMs);
+        }
+        const ttl = await redis.pttl(key);
+        resetAt = now + (ttl > 0 ? ttl : options.windowMs);
+      } catch {
+        return c.json(
+          {
+            ok: false,
+            error: "Rate limiter unavailable (Redis error).",
+            requestId: c.get("requestId"),
+          },
+          503,
+        );
+      }
+    } else {
+      let entry = rateLimitStore.entries.get(key);
+      if (!entry || now >= entry.resetAt) {
+        entry = { count: 0, resetAt: now + options.windowMs };
+        rateLimitStore.entries.set(key, entry);
+      }
+      entry.count += 1;
+      count = entry.count;
+      resetAt = entry.resetAt;
     }
 
-    entry.count += 1;
-    const remaining = Math.max(0, options.maxRequests - entry.count);
+    const remaining = Math.max(0, options.maxRequests - count);
     c.header("X-RateLimit-Limit", String(options.maxRequests));
     c.header("X-RateLimit-Remaining", String(remaining));
-    c.header("X-RateLimit-Reset", String(Math.ceil(entry.resetAt / 1000)));
+    c.header("X-RateLimit-Reset", String(Math.ceil(resetAt / 1000)));
 
-    if (entry.count > options.maxRequests) {
-      const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+    if (count > options.maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((resetAt - now) / 1000));
       c.header("Retry-After", String(retryAfterSec));
       return c.json(
         {
