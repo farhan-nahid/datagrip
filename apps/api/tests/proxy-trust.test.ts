@@ -179,6 +179,29 @@ describe("Proxy Trust & Client IP Security", () => {
     expect(resolveTrustedForwardedProto(badProtoHeaders, "10.0.0.1")).toBeNull();
   });
 
+  it("rejects spoofed headers from unrelated internal containers when only the proxy IP is trusted", () => {
+    process.env.DATAGRIP_TRUST_PROXY = "true";
+    process.env.DATAGRIP_TRUSTED_PROXIES = "127.0.0.1,::1,172.30.0.10";
+
+    const spoofedHeaders = new Headers({
+      "x-forwarded-for": "203.0.113.200",
+      "x-real-ip": "203.0.113.201",
+      "x-forwarded-proto": "https",
+    });
+
+    // Dedicated Nginx proxy IP is trusted
+    expect(isVerifiedTrustedProxy("172.30.0.10")).toBe(true);
+    expect(resolveClientIp(spoofedHeaders, "172.30.0.10")).toBe("203.0.113.200");
+    expect(resolveTrustedForwardedProto(spoofedHeaders, "172.30.0.10")).toBe("https:");
+
+    // Unrelated internal containers on the same subnet or other private networks are NOT trusted
+    for (const internalPeer of ["172.30.0.20", "172.30.0.99", "172.18.0.5", "10.0.0.8", "192.168.1.50"]) {
+      expect(isVerifiedTrustedProxy(internalPeer)).toBe(false);
+      expect(resolveClientIp(spoofedHeaders, internalPeer)).toBe(internalPeer);
+      expect(resolveTrustedForwardedProto(spoofedHeaders, internalPeer)).toBeNull();
+    }
+  });
+
   it("rejects invalid DATAGRIP_TRUSTED_PROXIES entries in env validation", () => {
     expect(() =>
       validateEnv({

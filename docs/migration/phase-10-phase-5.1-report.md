@@ -79,7 +79,12 @@ Auditing the Phase 5 implementation on `staging` surfaced the following producti
 
 ### 4.1 Proxy Trust Model
 - **Direct Access (`DATAGRIP_TRUST_PROXY=false`)**: All `X-Forwarded-*` and `X-Real-IP` headers are ignored; rate limiting uses `server.requestIP(req)` (defaulting to `127.0.0.1` in synthetic in-process tests), and protocol detection uses the request URL scheme.
-- **Reverse Proxy (`DATAGRIP_TRUST_PROXY=true`)**: Forwarded headers are trusted **only** when `server.requestIP(req)` is present and matches `DATAGRIP_TRUSTED_PROXIES`. Nginx overwrites `X-Forwarded-For` and `X-Real-IP` with `$remote_addr`, and the API walks `X-Forwarded-For` right-to-left skipping trusted proxy hops.
+- **Dedicated Docker Proxy Network (`docker-compose.yml`)**:
+  - Broad private CIDRs (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) were removed from `DATAGRIP_TRUSTED_PROXIES`.
+  - `docker-compose.yml` defines an isolated `datagrip_proxy` bridge (`172.30.0.0/24`) where `proxy` (Nginx) is pinned to `172.30.0.10`.
+  - `api` is configured with `DATAGRIP_TRUSTED_PROXIES=127.0.0.1,::1,172.30.0.10`, so **only** the Nginx proxy (or loopback) can supply forwarded headers; unrelated containers on `datagrip_internal` or `datagrip_proxy` cannot spoof `X-Forwarded-For`, `X-Real-IP`, or `X-Forwarded-Proto`.
+  - `redis` is attached exclusively to `datagrip_internal` with zero host port bindings.
+- **Reverse Proxy Parsing**: `deploy/nginx.conf` overwrites `X-Forwarded-For` and `X-Real-IP` with `$remote_addr`, and `proxy-trust.ts` walks `X-Forwarded-For` right-to-left skipping trusted proxy hops while rejecting malformed entries.
 
 ### 4.2 Cross-Replica Session Resource Cleanup
 - **Process-Local Pools & Transactions**: `pg.Pool`, `mysql2.Pool`, and `ManagedTransaction` remain strictly process-local (never serialized to Redis).
@@ -90,7 +95,7 @@ Auditing the Phase 5 implementation on `staging` surfaced the following producti
     1. Immediate `reconcileNow()` on subscriber `ready` (reconnect).
     2. Periodic 30-second reconciliation checking Redis for locally owned `sessionId`s.
     3. Bounded resource lifetimes (`TRANSACTION_MAX_IDLE_MS = 10m` and `removeExpiredConnectionsInternal(sessionTtlMs)`).
-- **Restart Caveat**: Process-local database pools and active transactions do **not** survive an API container restart; `apps/api/src/index.ts` gracefully rolls back active transactions and closes pools on `SIGTERM`/`SIGINT`.
+  - **Real Multi-Process Test Topology (`multiprocess-session.integration.test.ts`)**: Spawns two independent Bun OS processes (`127.0.0.1:14101` and `127.0.0.1:14102`) with separate `globalThis` registries, registers real PostgreSQL 18 connections and an uncommitted transaction on Process A, revokes Session A on Process B (verifying Process A rolls back the uncommitted `INSERT` and keeps Session B intact), and kills Process A's Pub/Sub socket (`CLIENT KILL TYPE pubsub`) before revoking Session B to verify reconnect + reconciliation.
 
 ### 4.3 Redis Persistence & Recovery Policy
 - **Decision**: Active sessions and revocation tombstones **must** survive planned or unexpected Redis restarts.
@@ -109,18 +114,29 @@ Auditing the Phase 5 implementation on `staging` surfaced the following producti
 
 ## 5. Tests Executed & Actual Results
 
+### 5.1 Local Verification (Phase 5.1 + Phase 5.1.1)
+
 | Check | Command | Status | Details |
 | --- | --- | --- | --- |
 | Linter & formatter | `bun run lint` | **PASS** | 164 files checked, 0 errors |
 | Typecheck | `bun run typecheck` | **PASS** | `@datagrip/contracts`, `@datagrip/api`, `@datagrip/web` |
 | Web unit tests | `bun run test:unit` | **PASS** | 47/47 passed (`api-client.test.ts`: 6, `contracts.test.ts`: 14, `database-ide.test.ts`: 27) |
-| API unit & proxy-trust tests | `bun --filter @datagrip/api test` | **PASS** | 53/53 passed across 7 files (including 8 new tests in `proxy-trust.test.ts`) |
-| Web production build (missing URL) | `NEXT_PUBLIC_API_URL="" bun run build:web` | **PASS** | Failed fast as expected with `NEXT_PUBLIC_API_URL is required` |
-| Web production build (same-origin) | `NEXT_PUBLIC_API_URL="/" bun run build:web` | **PASS** | Static `/` + `/_not-found` built cleanly |
+| API unit & proxy-trust tests | `bun --filter @datagrip/api test` | **PASS** | 54/54 passed across 7 files (including internal-container spoofing tests in `proxy-trust.test.ts`) |
+| Web production build (missing & same-origin URL) | `NEXT_PUBLIC_API_URL=""` / `"/"` `bun run build:web` | **PASS** | Empty URL fails fast; `/` builds cleanly |
 | API production build | `bun run build:api` | **PASS** | Bundled 436 modules (`dist/index.js`, 2.44 MB) |
-| API DB & Redis integration | `REDIS_URL=redis://127.0.0.1:16379 DATAGRIP_DEPLOYMENT_MODE=distributed bun --filter @datagrip/api test:integration` | **PASS** | 10/10 passed across 4 files (PG 18, MySQL 8.4, MariaDB 11, Redis rate-limit, cross-replica cleanup, recovery) |
-| Docker Compose full-stack verification | `NEXT_PUBLIC_API_URL=/ API_PORT=14000 WEB_PORT=13000 PROXY_PORT=18080 ... docker compose --profile proxy up -d --wait` + verification script | **PASS** | Verified non-root UID (`100`), Redis network isolation (`6379/tcp: null`), proxy `/`, `/health`, `/health/ready`, CSRF `403`/`200`, Nginx `X-Forwarded-Proto` overwrite, trusted HTTPS `Secure` cookie, Redis restart AOF session persistence (`200`), API restart recovery (`200`), and PG 18 / MySQL 8.4 / MariaDB 11 `SELECT 1` queries |
-| GitHub Actions workflow run | Remote CI on `staging` | **NOT RUN** | Local edits have not yet been pushed to GitHub |
+| API DB, Redis & Multi-Process integration | `REDIS_URL=redis://127.0.0.1:16379 DATAGRIP_DEPLOYMENT_MODE=distributed bun --filter @datagrip/api test:integration` | **PASS** | 11/11 passed across 5 files (PG 18, MySQL 8.4, MariaDB 11, Redis rate-limit, real multi-process session cleanup & `CLIENT KILL` reconnect reconciliation) |
+| Docker Compose full-stack & proxy-isolation verification | `docker compose --profile proxy up -d --build --wait` + Compose network spoofing checks | **PASS** | Non-root UID (`100`), Redis isolated (`6379/tcp: null`), proxy `172.30.0.10` trusted, unrelated internal container `X-Forwarded-Proto`/`X-Forwarded-For` spoofing blocked (`403`/`429`), Redis & API restart persistence (`200`), and PG 18 / MySQL 8.4 / MariaDB 11 `SELECT 1` queries |
+
+### 5.2 Remote GitHub Actions CI (`staging`)
+
+- **Run `51780303271`** (commit `cc1b7ee`, `2026-12-25T11:48:34Z`): **PASS** ([run link](https://github.com/farhan-nahid/datagrip/actions/runs/51780303271))
+  - `Lint, typecheck, and unit tests` -> `success`
+  - `Dependency security audit` -> `success`
+  - `Production build` -> `success`
+  - `Docker Compose full-stack smoke test` -> `success`
+  - `Database & Redis integration tests` -> `success`
+  - `Playwright E2E (Chromium, Firefox, WebKit)` -> `success`
+- *Note*: Phase 5.1.1's narrow-proxy and multi-process additions are verified locally above and will be executed in CI upon pushing the Phase 5.1.1 commit. Real production deployment to external cloud infrastructure remains outside the CI/local test scope.
 
 ---
 
@@ -142,8 +158,8 @@ Configure the following rules on `staging` in GitHub Repository Settings → Bra
 
 ## 7. Remaining Limitations
 
-- **GitHub Actions Execution**: `.github/workflows/ci.yml` updates are verified locally via Docker Compose and Bun test suites, but the remote GitHub Actions run is `NOT RUN` until pushed.
-- **Process-Local DB Pools**: Active database connections and in-flight transactions remain bound to the handling API replica and are closed on replica shutdown/restart.
+- **External Production Deployment**: CI and local Docker Compose tests verify the containerized topology end-to-end, but external cloud/DNS/TLS edge deployment must be verified in the target environment.
+- **Process-Local DB Pools**: Active database connections and in-flight transactions remain bound to the handling API replica and are closed on replica shutdown/restart (`apps/api/src/index.ts` gracefully rolls back active transactions and closes pools on `SIGTERM`/`SIGINT`).
 
 ---
 
