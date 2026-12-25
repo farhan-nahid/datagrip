@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { apiRequest } from "@/lib/api/client";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 function parseCsvText(text: string): Record<string, CellValue>[] {
@@ -68,9 +69,8 @@ export function ImportDataDialog() {
         type: "insert" as const,
         values,
       }));
-      const res = await fetch("/api/db/grid-edit", {
+      const res = await apiRequest("/api/db/grid-edit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           connectionId: importDataDialog.connectionId,
           database: importDataDialog.database,

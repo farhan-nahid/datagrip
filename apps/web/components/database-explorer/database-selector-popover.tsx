@@ -19,6 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { apiRequest } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useConnectionStore } from "@/stores/connection-store";
 
@@ -132,9 +133,8 @@ export function DatabaseSelectorPopover({
     ) {
       setLoadingDb((prev) => ({ ...prev, [dbName]: true }));
       try {
-        const res = await fetch("/api/db/discover", {
+        const res = await apiRequest("/api/db/discover", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             connectionId: connection.id,
             action: "schemas",

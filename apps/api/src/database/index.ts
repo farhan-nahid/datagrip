@@ -28,10 +28,12 @@ export {
   getPgPool,
   getPoolConfigDefaults,
   getPoolStats,
+  listConnectionsForSession,
   type PoolConfigDefaults,
   prepareValidatedConnectionConfig,
   registerConnectionConfig,
   removeConnectionConfig,
+  removeConnectionsForSessionInternal,
 } from "./connection-manager";
 export {
   beginManagedTransaction,
@@ -41,10 +43,12 @@ export {
   DEFAULT_QUERY_TIMEOUT_MS,
   executeManagedQuery,
   getExecutionStats,
+  getManagedTransactionStatus,
   type ManagedTransaction,
   resolveQueryTimeoutMs,
   rollbackManagedTransaction,
   rollbackTransactionsForConnection,
+  rollbackTransactionsForSessionInternal,
   SERVERLESS_MAX_QUERY_TIMEOUT_MS,
   TRANSACTION_MAX_IDLE_MS,
 } from "./execution-manager";

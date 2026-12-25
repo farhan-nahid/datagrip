@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { apiRequest } from "@/lib/api/client";
 import { useConnectionStore } from "@/stores/connection-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
@@ -58,9 +59,8 @@ function DatabasePropertiesDialog() {
     ],
     enabled: Boolean(propertiesDialog.open && propertiesDialog.object && conn?.isLive),
     queryFn: async () => {
-      const res = await fetch("/api/db/discover", {
+      const res = await apiRequest("/api/db/discover", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           connectionId: propertiesDialog.connectionId,
           action: "properties",

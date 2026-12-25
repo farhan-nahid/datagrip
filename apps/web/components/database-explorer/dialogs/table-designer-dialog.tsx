@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { apiRequest } from "@/lib/api/client";
 import { useConnectionStore } from "@/stores/connection-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
@@ -155,9 +156,8 @@ export function TableDesignerDialog() {
     if (!conn || !tableName.trim() || columns.length === 0) return;
     setSubmitting(true);
     try {
-      const res = await fetch("/api/db/query", {
+      const res = await apiRequest("/api/db/query", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           connectionId: conn.id,
           database: tableDesignerDialog.database,

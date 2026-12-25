@@ -160,5 +160,72 @@ describe("Host Policy & SSRF Protection", () => {
       port: 0,
     };
     expect(() => registerConnectionConfig(badPortConfig, "sess-1")).toThrow(/port/i);
+
+    // Phase 3.2 fix: hostname without resolvedAddress must fail closed on every direct path
+    const unvalidatedHostnameConfig: ServerConnectionConfig = {
+      id: "ssrf-bypass-4",
+      name: "Unvalidated Hostname",
+      engine: "postgresql",
+      host: "db.example.com",
+      port: 5432,
+      database: "postgres",
+      username: "postgres",
+      sslMode: "disable",
+    };
+    expect(() => registerConnectionConfig(unvalidatedHostnameConfig, "sess-1")).toThrow(
+      /resolved and pinned/i,
+    );
+    expect(() => getPgPool(unvalidatedHostnameConfig, "postgres")).toThrow(
+      /resolved and pinned/i,
+    );
+    expect(() =>
+      getMysqlPool({ ...unvalidatedHostnameConfig, engine: "mysql", port: 3306 }, "mysql"),
+    ).toThrow(/resolved and pinned/i);
+    expect(() => getAdapterForConfig(unvalidatedHostnameConfig)).toThrow(
+      /resolved and pinned/i,
+    );
+
+    const nonIpResolvedConfig: ServerConnectionConfig = {
+      ...unvalidatedHostnameConfig,
+      id: "ssrf-bypass-5",
+      resolvedAddress: "not-an-ip.example.com",
+    };
+    expect(() => registerConnectionConfig(nonIpResolvedConfig, "sess-1")).toThrow(
+      /not a valid IP address/i,
+    );
+  });
+
+  it("handles IPv6-only hostnames, mixed public/private records, DNS failures, and empty DNS responses", async () => {
+    // Public IPv6-only hostname
+    const ipv6Only = await resolveAndValidateHost("ipv6.example.com", async () => [
+      { address: "2001:4860:4860::8844", family: 6 },
+    ]);
+    expect(ipv6Only.pinnedAddress).toBe("2001:4860:4860::8844");
+    expect(ipv6Only.pinnedFamily).toBe(6);
+
+    // Mixed public and private DNS records rejected when private blocking is enabled
+    process.env.DATAGRIP_BLOCK_PRIVATE_NETWORKS = "true";
+    await expect(
+      resolveAndValidateHost("mixed.example.com", async () => [
+        { address: "93.184.216.34", family: 4 },
+        { address: "10.0.0.5", family: 4 },
+      ]),
+    ).rejects.toThrow(/blocked/i);
+
+    // IPv4-mapped IPv6 private address blocked when private blocking is enabled
+    expect(() => validateHostPolicy("::ffff:127.0.0.1")).toThrow(/blocked/i);
+    expect(() => validateHostPolicy("::ffff:10.0.0.1")).toThrow(/blocked/i);
+
+    // DNS resolution failure
+    await expect(
+      resolveAndValidateHost("nxdomain.example.com", async () => {
+        throw new Error("ENOTFOUND");
+      }),
+    ).rejects.toThrow(/Unable to resolve database host/i);
+
+    // Empty DNS response
+    await expect(
+      resolveAndValidateHost("empty.example.com", async () => []),
+    ).rejects.toThrow(/Unable to resolve database host/i);
   });
 });

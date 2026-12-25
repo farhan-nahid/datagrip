@@ -52,6 +52,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { apiRequest } from "@/lib/api/client";
 import { useConnectionStore } from "@/stores/connection-store";
 import { useEditorStore } from "@/stores/editor-store";
 import { useExplorerStore } from "@/stores/explorer-store";
@@ -158,9 +159,8 @@ export function DatabaseContextMenu({
   const handleGenerateDdl = async (copyOnly = false) => {
     if (connection.isLive) {
       try {
-        const res = await fetch("/api/db/discover", {
+        const res = await apiRequest("/api/db/discover", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             connectionId: connection.id,
             action: "ddl",

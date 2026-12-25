@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { apiRequest } from "@/lib/api/client";
 import { useConnectionStore } from "@/stores/connection-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
@@ -125,9 +126,8 @@ export function ConnectionDialog() {
     setTesting(true);
     setTestResult(null);
     try {
-      const res = await fetch("/api/db/connections", {
+      const res = await apiRequest("/api/db/connections", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "test",
           config: {

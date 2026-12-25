@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { apiRequest } from "@/lib/api/client";
 import { downloadFile, toCsv, toExcelHtml, toJson, toTsv } from "@/lib/export";
 import { cn } from "@/lib/utils";
 import { useConnectionStore } from "@/stores/connection-store";
@@ -459,9 +460,8 @@ export function DataGrid({ result }: DataGridProps) {
     if (!conn || !tableName || operations.length === 0) return;
     setApplying(true);
     try {
-      const res = await fetch("/api/db/grid-edit", {
+      const res = await apiRequest("/api/db/grid-edit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           connectionId: conn.id,
           database: dbName,

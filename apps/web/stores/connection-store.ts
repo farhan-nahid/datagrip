@@ -14,6 +14,7 @@ import type {
 } from "@datagrip/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { apiRequest } from "@/lib/api/client";
 import { safeLocalStorage } from "@/lib/safe-storage";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
@@ -180,9 +181,8 @@ function buildDatabaseNode(connId: string, db: DatabaseInfo): DatabaseMetadata {
 }
 
 async function callObjectsApi(connectionId: string, payload: Record<string, unknown>) {
-  const res = await fetch("/api/db/objects", {
+  const res = await apiRequest("/api/db/objects", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ connectionId, ...payload }),
   });
   const data = (await res.json()) as { ok: boolean; error?: string };
@@ -239,9 +239,8 @@ export const useConnectionStore = create<ConnectionState>()(
       deactivateConnection: async (connectionId) => {
         const conn = get().connections.find((c) => c.id === connectionId);
         if (conn?.isLive) {
-          await fetch("/api/db/connections", {
+          await apiRequest("/api/db/connections", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               action: "disconnect",
               config: {
@@ -281,9 +280,8 @@ export const useConnectionStore = create<ConnectionState>()(
         };
 
         try {
-          const res = await fetch("/api/db/connections", {
+          const res = await apiRequest("/api/db/connections", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               action: "connect",
               config: configPayload,
@@ -369,9 +367,8 @@ export const useConnectionStore = create<ConnectionState>()(
         if (!conn) throw new Error("Connection not found");
         if (!conn.isLive) return [];
 
-        const res = await fetch("/api/db/discover", {
+        const res = await apiRequest("/api/db/discover", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             connectionId,
             action: "databases",
@@ -475,9 +472,8 @@ export const useConnectionStore = create<ConnectionState>()(
         }));
 
         try {
-          const res = await fetch("/api/db/discover", {
+          const res = await apiRequest("/api/db/discover", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               connectionId,
               action: "schemas",
@@ -568,9 +564,8 @@ export const useConnectionStore = create<ConnectionState>()(
         }));
 
         try {
-          const res = await fetch("/api/db/discover", {
+          const res = await apiRequest("/api/db/discover", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               connectionId,
               action: "schemaObjects",
@@ -658,9 +653,8 @@ export const useConnectionStore = create<ConnectionState>()(
         const conn = get().connections.find((c) => c.id === connectionId);
         if (!conn?.isLive) return;
 
-        const res = await fetch("/api/db/discover", {
+        const res = await apiRequest("/api/db/discover", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             connectionId,
             action: "columns",
@@ -816,7 +810,7 @@ export const useConnectionStore = create<ConnectionState>()(
       deleteConnection: async (id) => {
         const conn = get().connections.find((c) => c.id === id);
         if (conn?.isLive) {
-          await fetch(`/api/db/connections?id=${encodeURIComponent(id)}`, {
+          await apiRequest(`/api/db/connections?id=${encodeURIComponent(id)}`, {
             method: "DELETE",
           }).catch(() => {});
         }

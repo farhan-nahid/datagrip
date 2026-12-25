@@ -10,6 +10,7 @@ import type {
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { INITIAL_TABS } from "@/constants/mock-database";
+import { apiRequest } from "@/lib/api/client";
 import { parseExplainRows } from "@/lib/database/explain-parser";
 import { safeLocalStorage } from "@/lib/safe-storage";
 import { formatSql } from "@/lib/sql-formatter";
@@ -226,9 +227,8 @@ export const useEditorStore = create<EditorState>()(
           activeTab?.database || connStore.activeDatabase || connection.database;
         const schema = activeTab?.schema || connStore.activeSchema || "public";
 
-        const res = await fetch("/api/db/transaction", {
+        const res = await apiRequest("/api/db/transaction", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action: "begin",
             connectionId: connection.id,
@@ -280,9 +280,8 @@ export const useEditorStore = create<EditorState>()(
       commitTransaction: async () => {
         const txId = get().activeTransactionId;
         if (!txId) return false;
-        const res = await fetch("/api/db/transaction", {
+        const res = await apiRequest("/api/db/transaction", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "commit", transactionId: txId }),
         });
         const data = (await res.json()) as { ok: boolean; error?: string };
@@ -325,9 +324,8 @@ export const useEditorStore = create<EditorState>()(
       rollbackTransaction: async () => {
         const txId = get().activeTransactionId;
         if (!txId) return false;
-        const res = await fetch("/api/db/transaction", {
+        const res = await apiRequest("/api/db/transaction", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "rollback", transactionId: txId }),
         });
         const data = (await res.json()) as { ok: boolean; error?: string };
@@ -436,9 +434,8 @@ export const useEditorStore = create<EditorState>()(
         const timeoutMs = Math.min(Math.max(rawTimeoutMs || 15_000, 500), 55_000);
 
         try {
-          const res = await fetch("/api/db/query", {
+          const res = await apiRequest("/api/db/query", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
             signal: controller.signal,
             body: JSON.stringify({
               connectionId: connection.id,
@@ -677,9 +674,8 @@ export const useEditorStore = create<EditorState>()(
         set({ isExecuting: true, isLoadingPage: true });
 
         try {
-          const res = await fetch("/api/db/query", {
+          const res = await apiRequest("/api/db/query", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
             signal: controller.signal,
             body: JSON.stringify({
               connectionId: connection.id,
@@ -820,9 +816,8 @@ export const useEditorStore = create<EditorState>()(
         activeExecutionId = null;
         set({ isExecuting: false, isLoadingPage: false });
         if (execId) {
-          await fetch("/api/db/query/cancel", {
+          await apiRequest("/api/db/query/cancel", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ executionId: execId }),
           }).catch(() => {});
         }

@@ -16,10 +16,35 @@ export function resolveErrorStatus(error: unknown): ContentfulStatusCode {
   const message = error instanceof Error ? error.message : String(error);
   if (message.includes("Unsupported deployment topology")) return 503;
   if (message.includes("Unauthorized")) return 403;
+  if (
+    message.includes("metadata endpoints are blocked") ||
+    message.includes("network addresses are blocked") ||
+    message.includes("CSRF")
+  ) {
+    return 403;
+  }
   if (message.includes("stale") || message.includes("modified by another session")) {
     return 409;
   }
-  if (message.includes("not active") || message.includes("not found")) return 404;
+  if (
+    message.includes("not active") ||
+    message.includes("not found") ||
+    message.includes("No active transaction found")
+  ) {
+    return 404;
+  }
+  if (
+    message.includes("Invalid ") ||
+    message.includes("is required") ||
+    message.includes("Unable to resolve") ||
+    message.includes("must be resolved") ||
+    message.includes("not configured yet") ||
+    message.includes("Cannot drop") ||
+    message.includes("no primary key") ||
+    message.includes("Operation ")
+  ) {
+    return 400;
+  }
   return 500;
 }
 

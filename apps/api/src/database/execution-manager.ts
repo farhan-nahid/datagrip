@@ -981,6 +981,55 @@ export async function rollbackTransactionsForConnection(
   return cleaned;
 }
 
+export function getManagedTransactionStatus(
+  txId: string,
+  sessionId: string,
+):
+  | {
+      transactionId: string;
+      connectionId: string;
+      database: string;
+      schema?: string;
+      engine: "postgresql" | "mysql" | "mariadb";
+      status: "active" | "committed" | "rolled_back";
+      createdAt: number;
+    }
+  | undefined {
+  const tx = execStore.transactions.get(txId);
+  if (!tx) return undefined;
+  if (tx.sessionId !== sessionId) {
+    throw new Error("Unauthorized transaction access.");
+  }
+  return {
+    transactionId: tx.id,
+    connectionId: tx.connectionId,
+    database: tx.database,
+    schema: tx.schema,
+    engine: tx.engine,
+    status: tx.status,
+    createdAt: tx.createdAt,
+  };
+}
+
+export async function rollbackTransactionsForSessionInternal(
+  sessionId: string,
+): Promise<number> {
+  let cleaned = 0;
+  const entries = Array.from(execStore.transactions.values()).filter(
+    (tx) => tx.sessionId === sessionId,
+  );
+  for (const tx of entries) {
+    try {
+      await rollbackManagedTransaction(tx.id, sessionId);
+      cleaned++;
+    } catch {
+      destroyManagedTransaction(tx.id);
+      cleaned++;
+    }
+  }
+  return cleaned;
+}
+
 export async function cleanupAllManagedState(): Promise<number> {
   let cleaned = 0;
   const entries = Array.from(execStore.transactions.values());

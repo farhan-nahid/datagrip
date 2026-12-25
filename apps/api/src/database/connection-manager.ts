@@ -1,3 +1,4 @@
+import net from "node:net";
 import mysql from "mysql2/promise";
 import { Pool as PgPool, types as pgTypes } from "pg";
 import type {
@@ -8,11 +9,43 @@ import { MysqlAdapter } from "./adapters/mysql/mysql-adapter";
 import { PostgresAdapter } from "./adapters/postgres/postgres-adapter";
 import { resolveAndValidateHost, validateHostPolicy, validatePort } from "./host-policy";
 
+function normalizeHostString(host: string): string {
+  return host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[(.*)\]$/, "$1");
+}
+
 function assertConfigHostPolicy(config: ServerConnectionConfig): void {
   validatePort(config.port);
   validateHostPolicy(config.host);
-  if (config.resolvedAddress !== undefined) {
-    validateHostPolicy(config.resolvedAddress);
+
+  const normalizedHost = normalizeHostString(config.host);
+  const hostIpFamily = net.isIP(normalizedHost);
+
+  if (hostIpFamily === 0) {
+    // Hostname-based configurations MUST have a pre-resolved, validated IP address
+    // pinned via prepareValidatedConnectionConfig() / resolveAndValidateHost().
+    if (!config.resolvedAddress?.trim()) {
+      throw new Error(
+        `Database host "${config.host}" must be resolved and pinned via prepareValidatedConnectionConfig() before creating a connection.`,
+      );
+    }
+    const normalizedResolved = normalizeHostString(config.resolvedAddress);
+    if (net.isIP(normalizedResolved) === 0) {
+      throw new Error(
+        `Pinned resolvedAddress "${config.resolvedAddress}" for host "${config.host}" is not a valid IP address.`,
+      );
+    }
+    validateHostPolicy(normalizedResolved);
+  } else if (config.resolvedAddress !== undefined) {
+    const normalizedResolved = normalizeHostString(config.resolvedAddress);
+    if (net.isIP(normalizedResolved) === 0) {
+      throw new Error(
+        `Pinned resolvedAddress "${config.resolvedAddress}" is not a valid IP address.`,
+      );
+    }
+    validateHostPolicy(normalizedResolved);
   }
 }
 
@@ -26,6 +59,7 @@ export async function prepareValidatedConnectionConfig(
     ...config,
     host: resolved.host,
     resolvedAddress: resolved.pinnedAddress,
+    resolvedFamily: resolved.pinnedFamily,
   };
 }
 
@@ -52,36 +86,80 @@ if (!globalForDb.__datagripApiDbStore) {
   globalForDb.__datagripApiDbStore = store;
 }
 
+function assertValidSessionId(sessionId: string): string {
+  const trimmed = sessionId?.trim();
+  if (!trimmed) {
+    throw new Error("Unauthorized: active session is required.");
+  }
+  return trimmed;
+}
+
 export function registerConnectionConfig(
   config: ServerConnectionConfig,
   sessionId: string,
 ): void {
+  const ownerSessionId = assertValidSessionId(sessionId);
   assertConfigHostPolicy(config);
-  store.configs.set(config.id, { config, sessionId });
+  const existing = store.configs.get(config.id);
+  if (existing && existing.sessionId !== ownerSessionId) {
+    throw new Error("Unauthorized: connection does not belong to the active session.");
+  }
+  store.configs.set(config.id, { config, sessionId: ownerSessionId });
 }
 
 export function getConnectionConfig(
   id: string,
-  sessionId?: string,
+  sessionId: string,
 ): ServerConnectionConfig | undefined {
+  const ownerSessionId = assertValidSessionId(sessionId);
   const entry = store.configs.get(id);
   if (!entry) return undefined;
-  if (sessionId && entry.sessionId !== sessionId) {
+  if (entry.sessionId !== ownerSessionId) {
     throw new Error("Unauthorized: connection does not belong to the active session.");
   }
   return entry.config;
 }
 
+export function listConnectionsForSession(sessionId: string): ServerConnectionConfig[] {
+  const ownerSessionId = assertValidSessionId(sessionId);
+  const results: ServerConnectionConfig[] = [];
+  for (const entry of store.configs.values()) {
+    if (entry.sessionId === ownerSessionId) {
+      results.push(entry.config);
+    }
+  }
+  return results;
+}
+
 export async function removeConnectionConfig(
   id: string,
-  sessionId?: string,
+  sessionId: string,
 ): Promise<void> {
+  const ownerSessionId = assertValidSessionId(sessionId);
   const entry = store.configs.get(id);
-  if (entry && sessionId && entry.sessionId !== sessionId) {
+  if (entry && entry.sessionId !== ownerSessionId) {
     throw new Error("Unauthorized: connection does not belong to the active session.");
   }
   store.configs.delete(id);
   await closePoolsForConnection(id);
+}
+
+/**
+ * Internal administrative operation for session expiration/revocation cleanup.
+ * Never expose directly to user-supplied session identifiers.
+ */
+export async function removeConnectionsForSessionInternal(
+  sessionId: string,
+): Promise<string[]> {
+  const removedIds: string[] = [];
+  for (const [id, entry] of store.configs.entries()) {
+    if (entry.sessionId === sessionId) {
+      store.configs.delete(id);
+      removedIds.push(id);
+    }
+  }
+  await Promise.all(removedIds.map((id) => closePoolsForConnection(id)));
+  return removedIds;
 }
 
 export interface PoolConfigDefaults {
@@ -121,8 +199,11 @@ export function getPgPool(config: ServerConnectionConfig, database: string): PgP
   if (existing) return existing;
 
   const defaults = getPoolConfigDefaults();
-  const host = config.resolvedAddress ?? config.host;
-  const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[");
+  const normalizedHost = normalizeHostString(config.host);
+  const hostIsIp = net.isIP(normalizedHost) !== 0;
+  const host = config.resolvedAddress
+    ? normalizeHostString(config.resolvedAddress)
+    : normalizedHost;
   const ssl =
     config.sslMode === "disable"
       ? false
@@ -171,8 +252,11 @@ export function getMysqlPool(
   if (existing) return existing;
 
   const defaults = getPoolConfigDefaults();
-  const host = config.resolvedAddress ?? config.host;
-  const hostIsIp = /^[0-9a-f:.]+$/i.test(config.host) || config.host.startsWith("[");
+  const normalizedHost = normalizeHostString(config.host);
+  const hostIsIp = net.isIP(normalizedHost) !== 0;
+  const host = config.resolvedAddress
+    ? normalizeHostString(config.resolvedAddress)
+    : normalizedHost;
   const ssl =
     config.sslMode === "disable"
       ? undefined
