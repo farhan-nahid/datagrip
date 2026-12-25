@@ -1,11 +1,3 @@
-import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
-import { INITIAL_TABS } from "@/constants/mock-database";
-import { parseExplainRows } from "@/lib/database/explain-parser";
-import { safeLocalStorage } from "@/lib/safe-storage";
-import { formatSql } from "@/lib/sql-formatter";
-import { useConnectionStore } from "@/stores/connection-store";
-import { usePreferencesStore } from "@/stores/preferences-store";
 import type {
   EditorTab,
   ExplainPlanNode,
@@ -14,7 +6,15 @@ import type {
   QueryHistoryItem,
   QueryResult,
   TransactionMode,
-} from "@/types/database";
+} from "@datagrip/contracts";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { INITIAL_TABS } from "@/constants/mock-database";
+import { parseExplainRows } from "@/lib/database/explain-parser";
+import { safeLocalStorage } from "@/lib/safe-storage";
+import { formatSql } from "@/lib/sql-formatter";
+import { useConnectionStore } from "@/stores/connection-store";
+import { usePreferencesStore } from "@/stores/preferences-store";
 
 // Non-serializable abort controller & execution ID kept outside persisted state
 let activeAbortController: AbortController | null = null;

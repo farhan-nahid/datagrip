@@ -1,9 +1,9 @@
 "use client";
 
+import type { ExplainPlanNode } from "@datagrip/contracts";
 import { ChevronDown, ChevronRight, GitFork } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import type { ExplainPlanNode } from "@/types/database";
 
 export function ExplainPlanView({ plan }: { plan: ExplainPlanNode | null }) {
   const [selectedNode, setSelectedNode] = React.useState<ExplainPlanNode | null>(null);

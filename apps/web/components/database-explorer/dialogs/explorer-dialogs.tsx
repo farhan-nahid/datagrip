@@ -1,5 +1,6 @@
 "use client";
 
+import type { ObjectProperties } from "@datagrip/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import * as React from "react";
@@ -24,7 +25,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { ObjectProperties } from "@/lib/database/adapters/database-adapter";
 import { useConnectionStore } from "@/stores/connection-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 

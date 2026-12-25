@@ -1,6 +1,6 @@
+import { discoverRequestSchema } from "@datagrip/contracts";
 import { NextResponse } from "next/server";
 import {
-  discoverRequestSchema,
   getApiErrorStatus,
   getOrCreateSessionId,
   parseJsonWithLimit,

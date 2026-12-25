@@ -1,5 +1,6 @@
 "use client";
 
+import type { DatabaseConnection, SchemaInfo } from "@datagrip/contracts";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -18,10 +19,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import type { SchemaInfo } from "@/lib/database/adapters/database-adapter";
 import { cn } from "@/lib/utils";
 import { useConnectionStore } from "@/stores/connection-store";
-import type { DatabaseConnection } from "@/types/database";
 
 interface DatabaseSelectorPopoverProps {
   connection: DatabaseConnection;

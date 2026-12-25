@@ -1,15 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type BackendQueryResult,
-  quoteMysqlIdent,
-  quotePgIdent,
-} from "@/lib/database/adapters/database-adapter";
-import {
   connectionActionSchema,
   queryRequestSchema,
-  sanitizeDbError,
-  verifyCsrfOrigin,
-} from "@/lib/database/api-security";
+} from "@datagrip/contracts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { quoteMysqlIdent, quotePgIdent } from "@/lib/database/adapters/database-adapter";
+import { sanitizeDbError, verifyCsrfOrigin } from "@/lib/database/api-security";
 import { getPoolConfigDefaults } from "@/lib/database/connection-manager";
 import { assertSupportedDeploymentTopology } from "@/lib/database/deployment";
 import { resolveQueryTimeoutMs } from "@/lib/database/execution-manager";

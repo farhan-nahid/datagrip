@@ -1,5 +1,6 @@
 "use client";
 
+import type { DatabaseEngine } from "@datagrip/contracts";
 import {
   Braces,
   Columns3,
@@ -17,7 +18,6 @@ import {
   Table2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { DatabaseEngine } from "@/types/database";
 
 export function EngineIcon({
   engine,

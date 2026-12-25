@@ -1,6 +1,6 @@
+import type { DatabaseObjectRef } from "@datagrip/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { DatabaseObjectRef } from "@/lib/database/adapters/database-adapter";
 import { safeLocalStorage } from "@/lib/safe-storage";
 
 export type BottomPanelTab = "results" | "output" | "services" | "plan" | "messages";

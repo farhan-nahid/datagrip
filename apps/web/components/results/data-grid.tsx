@@ -1,5 +1,6 @@
 "use client";
 
+import type { CellValue, QueryResult, RowRecord } from "@datagrip/contracts";
 import { flexRender } from "@tanstack/react-table";
 import {
   getCoreRowModel,
@@ -50,7 +51,6 @@ import { cn } from "@/lib/utils";
 import { useConnectionStore } from "@/stores/connection-store";
 import { useEditorStore } from "@/stores/editor-store";
 import { usePreferencesStore } from "@/stores/preferences-store";
-import type { CellValue, QueryResult, RowRecord } from "@/types/database";
 
 interface DataGridProps {
   result: QueryResult | null;

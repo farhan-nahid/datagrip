@@ -1,4 +1,4 @@
-import type { CellValue, RowRecord } from "@/types/database";
+import type { CellValue, RowRecord } from "@datagrip/contracts";
 
 export function toCellValue(val: unknown): CellValue {
   if (val === null || val === undefined) return null;

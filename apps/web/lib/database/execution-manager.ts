@@ -1,10 +1,11 @@
+import type {
+  BackendQueryResult,
+  RowRecord,
+  ServerConnectionConfig,
+} from "@datagrip/contracts";
 import type { PoolConnection } from "mysql2/promise";
 import type { PoolClient } from "pg";
-import {
-  type BackendQueryResult,
-  quotePgIdent,
-  type ServerConnectionConfig,
-} from "@/lib/database/adapters/database-adapter";
+import { quotePgIdent } from "@/lib/database/adapters/database-adapter";
 import { rowToRecord } from "@/lib/database/adapters/row-mapping";
 import { getMysqlPool, getPgPool } from "@/lib/database/connection-manager";
 import {
@@ -13,7 +14,6 @@ import {
   resolveQueryPage,
   wrapSqlForPagination,
 } from "@/lib/database/query-pagination";
-import type { RowRecord } from "@/types/database";
 
 export const TRANSACTION_MAX_IDLE_MS = 10 * 60 * 1000;
 export const DEFAULT_QUERY_TIMEOUT_MS = 30_000;

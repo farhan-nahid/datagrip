@@ -1,5 +1,6 @@
 "use client";
 
+import type { DatabaseConnection, IntrospectionLevel } from "@datagrip/contracts";
 import {
   Activity,
   ArrowRightLeft,
@@ -55,7 +56,6 @@ import { useConnectionStore } from "@/stores/connection-store";
 import { useEditorStore } from "@/stores/editor-store";
 import { useExplorerStore } from "@/stores/explorer-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import type { DatabaseConnection, IntrospectionLevel } from "@/types/database";
 
 export type ContextNodeType =
   "datasource" | "database" | "schema" | "table" | "view" | "function" | "column";

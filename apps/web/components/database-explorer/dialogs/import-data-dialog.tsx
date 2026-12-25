@@ -1,5 +1,6 @@
 "use client";
 
+import type { CellValue } from "@datagrip/contracts";
 import { Loader2, Upload } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
@@ -15,7 +16,6 @@ import {
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import type { CellValue } from "@/types/database";
 
 function parseCsvText(text: string): Record<string, CellValue>[] {
   const lines = text

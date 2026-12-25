@@ -1,5 +1,11 @@
 "use client";
 
+import type {
+  DatabaseConnection,
+  DatabaseMetadata,
+  SchemaMetadata,
+  TableMetadata,
+} from "@datagrip/contracts";
 import {
   ChevronDown,
   ChevronRight,
@@ -29,12 +35,6 @@ import { useEditorStore } from "@/stores/editor-store";
 import { useExplorerStore } from "@/stores/explorer-store";
 import { usePreferencesStore } from "@/stores/preferences-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import type {
-  DatabaseConnection,
-  DatabaseMetadata,
-  SchemaMetadata,
-  TableMetadata,
-} from "@/types/database";
 
 export function DatabaseExplorer() {
   const [showSearch, setShowSearch] = React.useState(false);

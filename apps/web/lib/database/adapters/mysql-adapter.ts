@@ -1,3 +1,10 @@
+import type {
+  ColumnMetadata,
+  ConstraintMetadata,
+  ForeignKeyMetadata,
+  IndexMetadata,
+  RowRecord,
+} from "@datagrip/contracts";
 import {
   type BackendQueryResult,
   type CreateObjectInput,
@@ -15,13 +22,6 @@ import {
 } from "@/lib/database/adapters/database-adapter";
 import { rowToRecord } from "@/lib/database/adapters/row-mapping";
 import { getMysqlPool } from "@/lib/database/connection-manager";
-import type {
-  ColumnMetadata,
-  ConstraintMetadata,
-  ForeignKeyMetadata,
-  IndexMetadata,
-  RowRecord,
-} from "@/types/database";
 
 export class MysqlAdapter implements DatabaseAdapter {
   constructor(private readonly config: ServerConnectionConfig) {}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { DatabaseEngine, SslMode } from "@datagrip/contracts";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import * as React from "react";
@@ -26,7 +27,6 @@ import {
 } from "@/components/ui/select";
 import { useConnectionStore } from "@/stores/connection-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import type { DatabaseEngine, SslMode } from "@/types/database";
 
 const connectionSchema = z.object({
   name: z.string().min(1, "Connection name is required"),

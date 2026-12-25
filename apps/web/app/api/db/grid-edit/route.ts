@@ -1,5 +1,10 @@
+import {
+  type ColumnMetadata,
+  type DatabaseEngine,
+  type GridOperation,
+  gridEditRequestSchema,
+} from "@datagrip/contracts";
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { quoteMysqlIdent, quotePgIdent } from "@/lib/database/adapters/database-adapter";
 import {
   getApiErrorStatus,
@@ -14,7 +19,6 @@ import {
   getMysqlPool,
   getPgPool,
 } from "@/lib/database/connection-manager";
-import type { ColumnMetadata, DatabaseEngine } from "@/types/database";
 
 class GridEditError extends Error {
   constructor(
@@ -25,39 +29,6 @@ class GridEditError extends Error {
     this.name = "GridEditError";
   }
 }
-
-const cellValueSchema = z.union([
-  z.string(),
-  z.number().refine((n) => Number.isFinite(n), "Number must be finite"),
-  z.boolean(),
-  z.null(),
-]);
-
-const gridOperationSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("update"),
-    pkValues: z.record(z.string(), cellValueSchema),
-    changes: z.record(z.string(), cellValueSchema),
-    expectedValues: z.record(z.string(), cellValueSchema).optional(),
-  }),
-  z.object({
-    type: z.literal("insert"),
-    values: z.record(z.string(), cellValueSchema),
-  }),
-  z.object({
-    type: z.literal("delete"),
-    pkValues: z.record(z.string(), cellValueSchema),
-    expectedValues: z.record(z.string(), cellValueSchema).optional(),
-  }),
-]);
-
-const gridEditRequestSchema = z.object({
-  connectionId: z.string().min(1).max(128),
-  database: z.string().min(1).max(128),
-  schema: z.string().min(1).max(128),
-  table: z.string().min(1).max(128),
-  operations: z.array(gridOperationSchema).min(1).max(500),
-});
 
 function assertKnownColumns(
   record: Record<string, unknown>,
@@ -353,7 +324,7 @@ function buildMysqlOperation(
 }
 
 function validateOperation(
-  op: z.infer<typeof gridOperationSchema>,
+  op: GridOperation,
   index: number,
   pkCols: string[],
   columnMap: Map<string, ColumnMetadata>,

@@ -1,5 +1,5 @@
+import type { DatabaseEngine } from "@datagrip/contracts";
 import { format, type SqlLanguage } from "sql-formatter";
-import type { DatabaseEngine } from "@/types/database";
 
 export interface FormatSqlOptions {
   engine?: DatabaseEngine;

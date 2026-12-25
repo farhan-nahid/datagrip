@@ -1,23 +1,21 @@
-import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
-import type {
-  DatabaseInfo,
-  SchemaInfo,
-  SchemaObjectsInfo,
-} from "@/lib/database/adapters/database-adapter";
-import { safeLocalStorage } from "@/lib/safe-storage";
-import { useWorkspaceStore } from "@/stores/workspace-store";
 import type {
   CellValue,
   ColumnMetadata,
   ConstraintMetadata,
   DatabaseConnection,
+  DatabaseInfo,
   DatabaseMetadata,
   IndexMetadata,
   IntrospectionLevel,
   RowRecord,
+  SchemaInfo,
   SchemaMetadata,
-} from "@/types/database";
+  SchemaObjectsInfo,
+} from "@datagrip/contracts";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { safeLocalStorage } from "@/lib/safe-storage";
+import { useWorkspaceStore } from "@/stores/workspace-store";
 
 export function redactConnectionUrlPassword(connectionUrl?: string): string | undefined {
   const trimmed = connectionUrl?.trim();

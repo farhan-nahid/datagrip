@@ -1,4 +1,4 @@
-import type { EditorTab } from "@/types/database";
+import type { EditorTab } from "@datagrip/contracts";
 
 export const DEFAULT_CONSOLE_SQL = `-- DataGrip SQL Console
 -- Connect a PostgreSQL or MySQL data source to execute queries.

@@ -1,5 +1,5 @@
+import { transactionRequestSchema } from "@datagrip/contracts";
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import {
   getApiErrorStatus,
   getOrCreateSessionId,
@@ -14,29 +14,12 @@ import {
   rollbackManagedTransaction,
 } from "@/lib/database/execution-manager";
 
-const txSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("begin"),
-    connectionId: z.string().min(1).max(128),
-    database: z.string().min(1).max(128),
-    schema: z.string().max(128).optional(),
-  }),
-  z.object({
-    action: z.literal("commit"),
-    transactionId: z.string().min(1).max(128),
-  }),
-  z.object({
-    action: z.literal("rollback"),
-    transactionId: z.string().min(1).max(128),
-  }),
-]);
-
 export async function POST(request: Request) {
   try {
     verifyCsrfOrigin(request);
     const { sessionId } = await getOrCreateSessionId();
     const raw = await parseJsonWithLimit(request);
-    const body = txSchema.parse(raw);
+    const body = transactionRequestSchema.parse(raw);
 
     if (body.action === "begin") {
       const config = getConnectionConfig(body.connectionId, sessionId);

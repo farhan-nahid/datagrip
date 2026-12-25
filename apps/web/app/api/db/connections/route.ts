@@ -1,8 +1,7 @@
+import { connectionActionSchema, type ServerConnectionConfig } from "@datagrip/contracts";
 import { NextResponse } from "next/server";
-import type { ServerConnectionConfig } from "@/lib/database/adapters/database-adapter";
 import {
   attachSessionCookie,
-  connectionActionSchema,
   getApiErrorStatus,
   getOrCreateSessionId,
   parseJsonWithLimit,

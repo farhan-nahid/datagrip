@@ -1,4 +1,4 @@
-import type { QueryResult, RowRecord } from "@/types/database";
+import type { QueryResult, RowRecord } from "@datagrip/contracts";
 
 function escapeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return "";

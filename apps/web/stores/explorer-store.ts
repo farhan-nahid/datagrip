@@ -1,7 +1,7 @@
+import type { SelectedTreeNode } from "@datagrip/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { safeLocalStorage } from "@/lib/safe-storage";
-import type { SelectedTreeNode } from "@/types/database";
 
 interface ExplorerState {
   expandedIds: Record<string, boolean>;

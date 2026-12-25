@@ -1,5 +1,4 @@
-import type { BackendQueryResult } from "@/lib/database/adapters/database-adapter";
-import type { DatabaseEngine, RowRecord } from "@/types/database";
+import type { BackendQueryResult, DatabaseEngine, RowRecord } from "@datagrip/contracts";
 
 export const DEFAULT_QUERY_RESULT_LIMIT = 500;
 export const DEFAULT_QUERY_RESULT_LIMIT_MAX = 5000;

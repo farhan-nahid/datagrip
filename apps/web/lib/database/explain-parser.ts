@@ -1,4 +1,4 @@
-import type { DatabaseEngine, ExplainPlanNode, RowRecord } from "@/types/database";
+import type { DatabaseEngine, ExplainPlanNode, RowRecord } from "@datagrip/contracts";
 
 interface PgPlanRaw {
   "Node Type"?: string;

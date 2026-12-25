@@ -1,9 +1,9 @@
+import { queryRequestSchema } from "@datagrip/contracts";
 import { NextResponse } from "next/server";
 import {
   getApiErrorStatus,
   getOrCreateSessionId,
   parseJsonWithLimit,
-  queryRequestSchema,
   sanitizeDbError,
   verifyCsrfOrigin,
 } from "@/lib/database/api-security";
