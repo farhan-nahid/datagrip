@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { paginationRequestSchema } from "../common/pagination";
+import { paginationMetadataSchema, paginationRequestSchema } from "../common/pagination";
+import { cellValueSchema } from "../common/primitives";
 
 export const queryRequestSchema = z
   .object({
@@ -27,3 +28,37 @@ export const queryCancelResponseSchema = z.object({
 });
 
 export type QueryCancelResponse = z.infer<typeof queryCancelResponseSchema>;
+
+export const queryResultColumnSchema = z.object({
+  name: z.string(),
+  dataType: z.string(),
+  isPrimaryKey: z.boolean().optional(),
+  isForeignKey: z.boolean().optional(),
+});
+
+export const rowRecordSchema = z.record(z.string(), cellValueSchema);
+
+export const backendQueryResultSchema = z
+  .object({
+    columns: z.array(queryResultColumnSchema),
+    rows: z.array(rowRecordSchema),
+    rowCount: z.number().int().min(0),
+    affectedRows: z.number().int().min(0).optional(),
+    executionTimeMs: z.number().min(0),
+    statusMessage: z.string().optional(),
+  })
+  .merge(paginationMetadataSchema);
+
+export const queryResultSchema = backendQueryResultSchema.extend({
+  id: z.string(),
+  query: z.string(),
+  executedAt: z.string(),
+  connectionId: z.string(),
+  schema: z.string(),
+  tableName: z.string().optional(),
+});
+
+export const queryExecuteResponseSchema = z.object({
+  ok: z.literal(true),
+  result: backendQueryResultSchema,
+});

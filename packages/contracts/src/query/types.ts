@@ -1,45 +1,15 @@
-import type { RowRecord } from "../common/primitives";
+import type { z } from "zod";
+import type {
+  backendQueryResultSchema,
+  queryExecuteResponseSchema,
+  queryResultColumnSchema,
+  queryResultSchema,
+} from "./schemas";
 
-export interface QueryResultColumn {
-  name: string;
-  dataType: string;
-  isPrimaryKey?: boolean;
-  isForeignKey?: boolean;
-}
-
-export interface BackendQueryResult {
-  columns: QueryResultColumn[];
-  rows: RowRecord[];
-  rowCount: number;
-  affectedRows?: number;
-  executionTimeMs: number;
-  statusMessage?: string;
-  limit?: number;
-  offset?: number;
-  hasMore?: boolean;
-  truncated?: boolean;
-  paginated?: boolean;
-}
-
-export interface QueryResult {
-  id: string;
-  query: string;
-  columns: QueryResultColumn[];
-  rows: RowRecord[];
-  rowCount: number;
-  executionTimeMs: number;
-  executedAt: string;
-  connectionId: string;
-  schema: string;
-  tableName?: string;
-  affectedRows?: number;
-  statusMessage?: string;
-  limit?: number;
-  offset?: number;
-  hasMore?: boolean;
-  truncated?: boolean;
-  paginated?: boolean;
-}
+export type QueryResultColumn = z.infer<typeof queryResultColumnSchema>;
+export type BackendQueryResult = z.infer<typeof backendQueryResultSchema>;
+export type QueryResult = z.infer<typeof queryResultSchema>;
+export type QueryExecuteResponse = z.infer<typeof queryExecuteResponseSchema>;
 
 export interface ExplainPlanNode {
   id: string;
@@ -102,9 +72,4 @@ export interface EditorTab {
   cursorColumn: number;
   lastResult?: QueryResult;
   explainPlan?: ExplainPlanNode;
-}
-
-export interface QueryExecuteResponse {
-  ok: true;
-  result: BackendQueryResult;
 }

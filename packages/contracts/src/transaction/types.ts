@@ -1,9 +1,6 @@
-export interface TransactionCommitResponse {
-  ok: true;
-  status: "committed";
-}
-
-export interface TransactionRollbackResponse {
-  ok: true;
-  status: "rolled_back";
-}
+export type {
+  TransactionBeginResponse,
+  TransactionCommitResponse,
+  TransactionRollbackResponse,
+  TransactionStatusResponse,
+} from "./schemas";

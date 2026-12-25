@@ -108,3 +108,32 @@ packages/contracts/
 ## 8. Confirmation
 
 No Next.js API routes were migrated to Hono, no database adapters or drivers (`pg`, `mysql2`) were moved, and no authentication, session, CSRF, SSRF, or UI behavior was modified in Phase 2.
+
+---
+
+## 9. Phase 2 Final Review Corrections
+
+### Response Schemas Added
+
+- **Connection**: Added `connectionDisconnectResponseSchema` and `connectionDeleteResponseSchema` (reusing `apiOkBaseSchema`) alongside `connectionTestResponseSchema` and `connectionConnectResponseSchema`.
+- **Discovery**: Added `databaseInfoSchema`, `schemaInfoSchema`, `tableInfoSchema`, `columnMetadataSchema`, `indexMetadataSchema`, `foreignKeyMetadataSchema`, `constraintMetadataSchema`, `viewMetadataSchema`, `routineMetadataSchema`, `sequenceMetadataSchema`, `typeMetadataSchema`, `schemaObjectsInfoSchema`, `tableDetailsSchema`, `objectPropertiesSchema`, and all 6 response schemas (`discoverDatabasesResponseSchema`, `discoverSchemasResponseSchema`, `discoverSchemaObjectsResponseSchema`, `discoverColumnsResponseSchema`, `discoverPropertiesResponseSchema`, `discoverDdlResponseSchema`), deriving `discovery/types.ts` via `z.infer`.
+- **Query**: Added `queryResultColumnSchema`, `rowRecordSchema`, `backendQueryResultSchema` (preserving `BackendQueryResult` and merging `paginationMetadataSchema`), `queryResultSchema`, and `queryExecuteResponseSchema`, deriving `query/types.ts` via `z.infer`.
+- **Transaction**: Added explicit `transactionCommitResponseSchema` (`status: "committed"`) and `transactionRollbackResponseSchema` (`status: "rolled_back"`) alongside `transactionBeginResponseSchema`, deriving `transaction/types.ts` via `z.infer`.
+- **Objects**: Added `objectsResponseSchema` (reusing `apiOkBaseSchema`).
+
+### `CreateObjectInput` Alignment
+
+- Verified `PostgresAdapter.createObject` and `MysqlAdapter.createObject` only execute `CREATE DATABASE <name>` and do not read `owner`.
+- Removed the unused `owner?: string` property from `CreateObjectInput` and derived `CreateObjectInput`, `RenameObjectInput`, and `DropObjectInput` directly via `z.infer` in `packages/contracts/src/objects/types.ts`.
+
+### Post-Correction Verification
+
+| Command | Status | Notes |
+| --- | --- | --- |
+| `bun install --frozen-lockfile` | **PASS** | 433 installs checked across 542 packages |
+| `bun run lint` (`biome check .`) | **PASS** | 119 files checked, 0 errors |
+| `bun run typecheck` | **PASS** | `@datagrip/contracts` (49ms), `@datagrip/api` (43ms), `@datagrip/web` (625ms) |
+| `bun run test:unit` | **PASS** | **41/41 tests** (`tests/database-ide.test.ts`: 27, `tests/contracts.test.ts`: 14) |
+| `bun run build:web` | **PASS** | Next.js 16.5.1 Turbopack build succeeded |
+| `bun run test:integration` | **BLOCKED** | Docker daemon not running locally (`unix:///var/run/docker.sock` unavailable); covered by CI |
+

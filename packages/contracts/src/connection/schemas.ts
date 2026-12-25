@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { databaseEngineSchema, sslModeSchema } from "../common/primitives";
+import { apiOkBaseSchema } from "../common/responses";
 
 export const connectionConfigSchema = z.object({
   id: z.string().min(1).max(128),
@@ -47,3 +48,11 @@ export const connectionConnectResponseSchema = z.object({
 });
 
 export type ConnectionConnectResponse = z.infer<typeof connectionConnectResponseSchema>;
+
+export const connectionDisconnectResponseSchema = apiOkBaseSchema;
+export type ConnectionDisconnectResponse = z.infer<
+  typeof connectionDisconnectResponseSchema
+>;
+
+export const connectionDeleteResponseSchema = apiOkBaseSchema;
+export type ConnectionDeleteResponse = z.infer<typeof connectionDeleteResponseSchema>;

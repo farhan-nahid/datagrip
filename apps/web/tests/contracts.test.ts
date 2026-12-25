@@ -3,16 +3,34 @@ import {
   type ApiResponse,
   apiErrorResponseSchema,
   apiOkBaseSchema,
+  backendQueryResultSchema,
   cancelQueryRequestSchema,
   connectionActionSchema,
+  connectionConnectResponseSchema,
+  connectionDeleteResponseSchema,
+  connectionDisconnectResponseSchema,
+  connectionTestResponseSchema,
+  discoverColumnsResponseSchema,
+  discoverDatabasesResponseSchema,
+  discoverDdlResponseSchema,
+  discoverPropertiesResponseSchema,
   discoverRequestSchema,
+  discoverSchemaObjectsResponseSchema,
+  discoverSchemasResponseSchema,
   GRID_EDIT_MAX_OPERATIONS,
   gridEditRequestSchema,
   gridEditResponseSchema,
   objectsRequestSchema,
+  objectsResponseSchema,
+  paginationMetadataSchema,
   paginationRequestSchema,
+  queryCancelResponseSchema,
+  queryExecuteResponseSchema,
   queryRequestSchema,
+  transactionBeginResponseSchema,
+  transactionCommitResponseSchema,
   transactionRequestSchema,
+  transactionRollbackResponseSchema,
 } from "@datagrip/contracts";
 import { describe, expect, it } from "vitest";
 
@@ -296,5 +314,213 @@ describe("Shared API Contracts (@datagrip/contracts)", () => {
     const typedError: ApiResponse<{ count: number }> = { ok: false, error: "boom" };
     expect(typedSuccess.ok).toBe(true);
     expect(typedError.ok).toBe(false);
+  });
+
+  it("validates connection test, connect, disconnect, and delete response schemas", () => {
+    expect(
+      connectionTestResponseSchema.safeParse({
+        ok: true,
+        version: "PostgreSQL 18.0",
+        latencyMs: 12.4,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      connectionConnectResponseSchema.safeParse({
+        ok: true,
+        version: "PostgreSQL 18.0",
+        latencyMs: 15.2,
+        initialDatabase: {
+          name: "dg_main",
+          owner: "dg_test",
+          encoding: "UTF8",
+          allowConnect: true,
+          isTemplate: false,
+        },
+      }).success,
+    ).toBe(true);
+
+    expect(connectionDisconnectResponseSchema.safeParse({ ok: true }).success).toBe(true);
+    expect(connectionDeleteResponseSchema.safeParse({ ok: true }).success).toBe(true);
+
+    expect(
+      connectionConnectResponseSchema.safeParse({
+        ok: true,
+        version: "PostgreSQL 18.0",
+        latencyMs: 10,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates all discovery response schemas and rejects malformed payloads", () => {
+    expect(
+      discoverDatabasesResponseSchema.safeParse({
+        ok: true,
+        databases: [
+          {
+            name: "dg_main",
+            owner: "dg_test",
+            encoding: "UTF8",
+            allowConnect: true,
+            isTemplate: false,
+            sizeBytes: 8192,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      discoverSchemasResponseSchema.safeParse({
+        ok: true,
+        schemas: [{ name: "public", owner: "pg_database_owner", isSystem: false }],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      discoverSchemaObjectsResponseSchema.safeParse({
+        ok: true,
+        objects: {
+          tables: [{ name: "users", rowCount: 10, sizeBytes: 4096 }],
+          views: [
+            {
+              id: "v-1",
+              name: "active_users",
+              columns: [{ name: "id", dataType: "integer", nullable: false }],
+              definition: "SELECT id FROM users",
+            },
+          ],
+          functions: [],
+          procedures: [],
+          sequences: [],
+          types: [],
+        },
+      }).success,
+    ).toBe(true);
+
+    expect(
+      discoverColumnsResponseSchema.safeParse({
+        ok: true,
+        details: {
+          columns: [
+            { name: "id", dataType: "integer", nullable: false, isPrimaryKey: true },
+          ],
+          indexes: [
+            { name: "users_pkey", columns: ["id"], isUnique: true, method: "btree" },
+          ],
+          foreignKeys: [],
+          constraints: [{ name: "users_pkey", type: "PRIMARY KEY", definition: "id" }],
+        },
+      }).success,
+    ).toBe(true);
+
+    expect(
+      discoverPropertiesResponseSchema.safeParse({
+        ok: true,
+        properties: {
+          name: "users",
+          type: "table",
+          owner: "dg_test",
+          rowCount: 10,
+          extra: { hasIndexes: true },
+        },
+      }).success,
+    ).toBe(true);
+
+    expect(
+      discoverDdlResponseSchema.safeParse({
+        ok: true,
+        ddl: 'CREATE TABLE "public"."users" ("id" integer NOT NULL);',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      discoverDatabasesResponseSchema.safeParse({
+        ok: true,
+        databases: [{ name: "dg_main" }],
+      }).success,
+    ).toBe(false);
+
+    expect(discoverDdlResponseSchema.safeParse({ ok: true }).success).toBe(false);
+  });
+
+  it("validates query execution, pagination metadata, and cancel response schemas", () => {
+    const resultPayload = {
+      columns: [{ name: "id", dataType: "int4", isPrimaryKey: true }],
+      rows: [{ id: 1 }],
+      rowCount: 1,
+      executionTimeMs: 4.5,
+      limit: 500,
+      offset: 0,
+      hasMore: false,
+      truncated: false,
+      paginated: true,
+    };
+
+    expect(backendQueryResultSchema.safeParse(resultPayload).success).toBe(true);
+    expect(
+      queryExecuteResponseSchema.safeParse({ ok: true, result: resultPayload }).success,
+    ).toBe(true);
+    expect(
+      paginationMetadataSchema.safeParse({
+        limit: 500,
+        offset: 0,
+        hasMore: true,
+        truncated: true,
+        paginated: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      queryCancelResponseSchema.safeParse({
+        ok: true,
+        message: "Cancellation signal sent.",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      queryExecuteResponseSchema.safeParse({
+        ok: true,
+        result: { ...resultPayload, rowCount: -1 },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates transaction begin, commit, rollback, and object response schemas", () => {
+    expect(
+      transactionBeginResponseSchema.safeParse({
+        ok: true,
+        transactionId: "tx-123",
+        status: "active",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      transactionCommitResponseSchema.safeParse({
+        ok: true,
+        status: "committed",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      transactionRollbackResponseSchema.safeParse({
+        ok: true,
+        status: "rolled_back",
+      }).success,
+    ).toBe(true);
+
+    expect(objectsResponseSchema.safeParse({ ok: true }).success).toBe(true);
+
+    expect(
+      transactionCommitResponseSchema.safeParse({
+        ok: true,
+        status: "active",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      transactionBeginResponseSchema.safeParse({
+        ok: true,
+        status: "active",
+      }).success,
+    ).toBe(false);
   });
 });

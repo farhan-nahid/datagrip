@@ -27,6 +27,22 @@ export const transactionBeginResponseSchema = z.object({
 
 export type TransactionBeginResponse = z.infer<typeof transactionBeginResponseSchema>;
 
+export const transactionCommitResponseSchema = z.object({
+  ok: z.literal(true),
+  status: z.literal("committed"),
+});
+
+export type TransactionCommitResponse = z.infer<typeof transactionCommitResponseSchema>;
+
+export const transactionRollbackResponseSchema = z.object({
+  ok: z.literal(true),
+  status: z.literal("rolled_back"),
+});
+
+export type TransactionRollbackResponse = z.infer<
+  typeof transactionRollbackResponseSchema
+>;
+
 export const transactionStatusResponseSchema = z.object({
   ok: z.literal(true),
   status: z.enum(["committed", "rolled_back"]),

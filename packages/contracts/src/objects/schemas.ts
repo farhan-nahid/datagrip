@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { apiOkBaseSchema } from "../common/responses";
 
 export const createTableColumnInputSchema = z.object({
   name: z.string().min(1).max(128),
@@ -67,3 +68,6 @@ export const objectsRequestSchema = z.discriminatedUnion("operation", [
 ]);
 
 export type ObjectsRequest = z.infer<typeof objectsRequestSchema>;
+
+export const objectsResponseSchema = apiOkBaseSchema;
+export type ObjectsResponse = z.infer<typeof objectsResponseSchema>;

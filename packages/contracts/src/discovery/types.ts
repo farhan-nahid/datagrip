@@ -1,87 +1,31 @@
+import type { z } from "zod";
 import type {
-  ColumnMetadata,
-  ConstraintMetadata,
-  ForeignKeyMetadata,
-  IndexMetadata,
-  RoutineMetadata,
-  SequenceMetadata,
-  TypeMetadata,
-  ViewMetadata,
-} from "../connection/types";
+  databaseInfoSchema,
+  discoverColumnsResponseSchema,
+  discoverDatabasesResponseSchema,
+  discoverDdlResponseSchema,
+  discoverPropertiesResponseSchema,
+  discoverSchemaObjectsResponseSchema,
+  discoverSchemasResponseSchema,
+  objectPropertiesSchema,
+  schemaInfoSchema,
+  schemaObjectsInfoSchema,
+  tableDetailsSchema,
+  tableInfoSchema,
+} from "./schemas";
 
-export interface DatabaseInfo {
-  name: string;
-  owner: string;
-  encoding: string;
-  allowConnect: boolean;
-  isTemplate: boolean;
-  sizeBytes?: number;
-}
+export type DatabaseInfo = z.infer<typeof databaseInfoSchema>;
+export type SchemaInfo = z.infer<typeof schemaInfoSchema>;
+export type TableInfo = z.infer<typeof tableInfoSchema>;
+export type SchemaObjectsInfo = z.infer<typeof schemaObjectsInfoSchema>;
+export type TableDetails = z.infer<typeof tableDetailsSchema>;
+export type ObjectProperties = z.infer<typeof objectPropertiesSchema>;
 
-export interface SchemaInfo {
-  name: string;
-  owner?: string;
-  isSystem?: boolean;
-}
-
-export interface TableInfo {
-  name: string;
-  rowCount: number;
-  sizeBytes: number;
-}
-
-export interface SchemaObjectsInfo {
-  tables: TableInfo[];
-  views: ViewMetadata[];
-  functions: RoutineMetadata[];
-  procedures: RoutineMetadata[];
-  sequences: SequenceMetadata[];
-  types: TypeMetadata[];
-}
-
-export interface TableDetails {
-  columns: ColumnMetadata[];
-  indexes: IndexMetadata[];
-  foreignKeys: ForeignKeyMetadata[];
-  constraints: ConstraintMetadata[];
-}
-
-export interface ObjectProperties {
-  name: string;
-  type: string;
-  owner?: string;
-  encoding?: string;
-  sizeBytes?: number;
-  rowCount?: number;
-  extra: Record<string, string | number | boolean>;
-}
-
-export interface DiscoverDatabasesResponse {
-  ok: true;
-  databases: DatabaseInfo[];
-}
-
-export interface DiscoverSchemasResponse {
-  ok: true;
-  schemas: SchemaInfo[];
-}
-
-export interface DiscoverSchemaObjectsResponse {
-  ok: true;
-  objects: SchemaObjectsInfo;
-}
-
-export interface DiscoverColumnsResponse {
-  ok: true;
-  details: TableDetails;
-}
-
-export interface DiscoverPropertiesResponse {
-  ok: true;
-  properties: ObjectProperties;
-}
-
-export interface DiscoverDdlResponse {
-  ok: true;
-  ddl: string;
-}
+export type DiscoverDatabasesResponse = z.infer<typeof discoverDatabasesResponseSchema>;
+export type DiscoverSchemasResponse = z.infer<typeof discoverSchemasResponseSchema>;
+export type DiscoverSchemaObjectsResponse = z.infer<
+  typeof discoverSchemaObjectsResponseSchema
+>;
+export type DiscoverColumnsResponse = z.infer<typeof discoverColumnsResponseSchema>;
+export type DiscoverPropertiesResponse = z.infer<typeof discoverPropertiesResponseSchema>;
+export type DiscoverDdlResponse = z.infer<typeof discoverDdlResponseSchema>;
