@@ -1,0 +1,21 @@
+{
+  "name": "@datagrip/api",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "build": "bun build src/index.ts --outdir dist --target bun",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"API tests not yet implemented (Phase 3/4)\""
+  },
+  "dependencies": {
+    "@datagrip/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@datagrip/config": "workspace:*",
+    "@types/node": "^20",
+    "typescript": "^7.1.2"
+  }
+}

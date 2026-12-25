@@ -13,10 +13,14 @@
 
 # next.js
 /.next/
+apps/web/.next/
 /out/
+apps/web/out/
 
 # production
 /build
+/dist
+apps/api/dist/
 
 # misc
 .DS_Store
@@ -41,3 +45,5 @@ next-env.d.ts
 # others
 /test-results
 /playwright-report
+apps/web/test-results
+apps/web/playwright-report
