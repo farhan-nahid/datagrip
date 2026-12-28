@@ -61,6 +61,67 @@ describe("Environment Validation", () => {
     ).toThrow(/Wildcard/i);
     expect(() => validateEnv({ REDIS_URL: "http://not-redis:6379" })).toThrow(/REDIS_URL/i);
   });
+
+  it("enforces explicit, well-formed CORS origins in production and rejects wildcards or malformed values", () => {
+    // Missing DATAGRIP_CORS_ORIGINS in production must fail (no silent localhost fallback)
+    expect(() =>
+      validateEnv({
+        NODE_ENV: "production",
+        REDIS_URL: "redis://redis:6379",
+      }),
+    ).toThrow(/DATAGRIP_CORS_ORIGINS/i);
+
+    // Empty DATAGRIP_CORS_ORIGINS in production must fail
+    expect(() =>
+      validateEnv({
+        NODE_ENV: "production",
+        REDIS_URL: "redis://redis:6379",
+        DATAGRIP_CORS_ORIGINS: "   ",
+      }),
+    ).toThrow(/DATAGRIP_CORS_ORIGINS/i);
+
+    // Wildcard variants must fail
+    for (const bad of ["*", "https://*.example.com", "https://app.example.com,*"]) {
+      expect(() =>
+        validateEnv({
+          NODE_ENV: "production",
+          REDIS_URL: "redis://redis:6379",
+          DATAGRIP_CORS_ORIGINS: bad,
+        }),
+      ).toThrow(/Wildcard/i);
+    }
+
+    // Malformed origins, non-http(s) protocols, paths, credentials, and query/hash must fail
+    for (const malformed of [
+      "app.example.com",
+      "ftp://app.example.com",
+      "javascript:alert(1)",
+      "https://app.example.com/api",
+      "https://user:pass@app.example.com",
+      "https://app.example.com?foo=bar",
+      "https://app.example.com#frag",
+    ]) {
+      expect(() =>
+        validateEnv({
+          NODE_ENV: "production",
+          REDIS_URL: "redis://redis:6379",
+          DATAGRIP_CORS_ORIGINS: malformed,
+        }),
+      ).toThrow(/Invalid origin/i);
+    }
+
+    // Multiple explicit valid origins are normalized and deduplicated
+    const multi = validateEnv({
+      NODE_ENV: "production",
+      REDIS_URL: "redis://redis:6379",
+      DATAGRIP_CORS_ORIGINS:
+        "https://APP.example.com, https://admin.example.com:8443, https://app.example.com",
+    });
+    expect(multi.corsOrigins).toEqual([
+      "https://app.example.com",
+      "https://admin.example.com:8443",
+    ]);
+  });
 });
 
 describe("Deployment Topology Validation", () => {

@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import path from "node:path";
 import Redis from "ioredis";
+import { Pool as PgPool } from "pg";
+import { hashSessionToken } from "../../src/services/session.service";
 
 const REDIS_URL = process.env.REDIS_URL?.trim();
 const PG_HOST = process.env.PG_TEST_HOST ?? "127.0.0.1";
@@ -77,18 +79,45 @@ async function waitForCondition<T>(
   );
 }
 
+async function terminateProcess(
+  proc: ReturnType<typeof Bun.spawn>,
+  timeoutMs = 3_000,
+): Promise<void> {
+  if (proc.exitCode !== null) return;
+  try {
+    proc.kill("SIGTERM");
+    const exited = await Promise.race([
+      proc.exited.then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), timeoutMs)),
+    ]);
+    if (!exited && proc.exitCode === null) {
+      proc.kill("SIGKILL");
+      await Promise.race([
+        proc.exited,
+        new Promise<void>((resolve) => setTimeout(resolve, 1_000)),
+      ]);
+    }
+  } catch {
+    // Process already exited
+  }
+}
+
+async function readStreamText(
+  stream: ReadableStream<Uint8Array> | number | null | undefined,
+): Promise<string> {
+  if (!stream || typeof stream === "number") return "";
+  try {
+    return await new Response(stream).text();
+  } catch {
+    return "";
+  }
+}
+
 describe("Real Multi-Process Session Invalidation & Resource Cleanup", () => {
   const spawned: ReturnType<typeof Bun.spawn>[] = [];
 
   afterAll(async () => {
-    for (const proc of spawned) {
-      try {
-        proc.kill("SIGTERM");
-        await proc.exited;
-      } catch {
-        // Ignore cleanup errors
-      }
-    }
+    await Promise.all(spawned.map((proc) => terminateProcess(proc)));
   });
 
   it("cleans up process-local DB connections and rolls back active transactions across independent OS processes", async () => {
@@ -118,22 +147,34 @@ describe("Real Multi-Process Session Invalidation & Resource Cleanup", () => {
       stdout: "pipe",
       stderr: "pipe",
     });
+    spawned.push(procA);
     const procB = Bun.spawn([process.execPath, "run", "src/index.ts"], {
       cwd: API_DIR,
       env: { ...baseEnv, PORT: String(portB) },
       stdout: "pipe",
       stderr: "pipe",
     });
-    spawned.push(procA, procB);
-
-    await Promise.all([waitForReady(urlA), waitForReady(urlB)]);
-    // Allow Pub/Sub subscription handshake to complete on both processes
-    await new Promise((r) => setTimeout(r, 200));
+    spawned.push(procB);
 
     const redisAdmin = new Redis(REDIS_URL);
+    const pgAdmin = new PgPool({
+      host: PG_HOST,
+      port: PG_PORT,
+      database: PG_DB,
+      user: PG_USER,
+      password: PG_PASSWORD,
+      ssl: false,
+      max: 1,
+    });
     const tableName = `mp_tx_cleanup_${Date.now()}`;
+    const createdTokens: string[] = [];
+    let testFailed = false;
 
     try {
+      await Promise.all([waitForReady(urlA, 10_000), waitForReady(urlB, 10_000)]);
+      // Allow Pub/Sub subscription handshake to complete on both processes
+      await new Promise((r) => setTimeout(r, 200));
+
       // 1. Create Session A and Session B on Process A
       const sARes = await fetch(`${urlA}/api/auth/session`, {
         method: "POST",
@@ -141,6 +182,7 @@ describe("Real Multi-Process Session Invalidation & Resource Cleanup", () => {
       });
       expect(sARes.status).toBe(200);
       const tokenA = extractCookie(sARes);
+      createdTokens.push(tokenA);
 
       const sBRes = await fetch(`${urlA}/api/auth/session`, {
         method: "POST",
@@ -148,6 +190,7 @@ describe("Real Multi-Process Session Invalidation & Resource Cleanup", () => {
       });
       expect(sBRes.status).toBe(200);
       const tokenB = extractCookie(sBRes);
+      createdTokens.push(tokenB);
 
       // 2. Register independent PostgreSQL connections for Session A and Session B on Process A
       const connAId = `mp-conn-a-${Date.now()}`;
@@ -331,7 +374,32 @@ describe("Real Multi-Process Session Invalidation & Resource Cleanup", () => {
       );
       expect(afterReconcile.registeredConnections).toBe(0);
       expect(afterReconcile.pgPools).toBe(0);
+    } catch (err) {
+      testFailed = true;
+      throw err;
     } finally {
+      await Promise.all([terminateProcess(procA), terminateProcess(procB)]);
+      if (testFailed) {
+        const [outA, errA, outB, errB] = await Promise.all([
+          readStreamText(procA.stdout),
+          readStreamText(procA.stderr),
+          readStreamText(procB.stdout),
+          readStreamText(procB.stderr),
+        ]);
+        console.error("Multi-process test failed. Child process output:", {
+          procA: { stdout: outA.slice(-2000), stderr: errA.slice(-2000) },
+          procB: { stdout: outB.slice(-2000), stderr: errB.slice(-2000) },
+        });
+      }
+      await pgAdmin.query(`DROP TABLE IF EXISTS "${tableName}"`).catch(() => {});
+      await pgAdmin.end().catch(() => {});
+      if (createdTokens.length > 0) {
+        const keysToDelete = createdTokens.flatMap((token) => {
+          const hash = hashSessionToken(token);
+          return [`datagrip:sess:${hash}`, `datagrip:sess:revoked:${hash}`];
+        });
+        await redisAdmin.del(...keysToDelete).catch(() => {});
+      }
       await redisAdmin.quit().catch(() => {});
     }
   });

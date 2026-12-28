@@ -1,4 +1,5 @@
 import net from "node:net";
+import { HTTPException } from "hono/http-exception";
 import mysql from "mysql2/promise";
 import { Pool as PgPool, types as pgTypes } from "pg";
 import type {
@@ -8,6 +9,35 @@ import type {
 import { MysqlAdapter } from "./adapters/mysql/mysql-adapter";
 import { PostgresAdapter } from "./adapters/postgres/postgres-adapter";
 import { resolveAndValidateHost, validateHostPolicy, validatePort } from "./host-policy";
+
+export const DEFAULT_MAX_POOLS_PER_PROCESS = 100;
+export const DEFAULT_MAX_CONNECTIONS_PER_SESSION = 25;
+const POOL_SHUTDOWN_TIMEOUT_MS = 5_000;
+
+function parsePositiveLimitEnv(rawValue: string | undefined, fallback: number): number {
+  const trimmed = rawValue?.trim();
+  if (trimmed && /^\d+$/.test(trimmed)) {
+    const parsed = Number(trimmed);
+    if (Number.isSafeInteger(parsed) && parsed >= 1) {
+      return parsed;
+    }
+  }
+  return fallback;
+}
+
+export function getMaxPoolsPerProcess(): number {
+  return parsePositiveLimitEnv(
+    process.env.DATAGRIP_MAX_POOLS_PER_PROCESS,
+    DEFAULT_MAX_POOLS_PER_PROCESS,
+  );
+}
+
+export function getMaxConnectionsPerSession(): number {
+  return parsePositiveLimitEnv(
+    process.env.DATAGRIP_MAX_CONNECTIONS_PER_SESSION,
+    DEFAULT_MAX_CONNECTIONS_PER_SESSION,
+  );
+}
 
 function normalizeHostString(host: string): string {
   return host
@@ -70,10 +100,18 @@ interface RegisteredConnection {
   lastUsedAt: number;
 }
 
+interface DbStoreMetrics {
+  poolCreations: number;
+  poolLimitRejections: number;
+  connectionLimitRejections: number;
+}
+
 interface GlobalDbStore {
   configs: Map<string, RegisteredConnection>;
   pgPools: Map<string, PgPool>;
   mysqlPools: Map<string, mysql.Pool>;
+  creatingPools?: Set<string>;
+  metrics?: DbStoreMetrics;
 }
 
 const globalForDb = globalThis as unknown as { __datagripApiDbStore?: GlobalDbStore };
@@ -82,7 +120,24 @@ const store: GlobalDbStore = globalForDb.__datagripApiDbStore ?? {
   configs: new Map<string, RegisteredConnection>(),
   pgPools: new Map<string, PgPool>(),
   mysqlPools: new Map<string, mysql.Pool>(),
+  creatingPools: new Set<string>(),
+  metrics: {
+    poolCreations: 0,
+    poolLimitRejections: 0,
+    connectionLimitRejections: 0,
+  },
 };
+
+if (!store.creatingPools) {
+  store.creatingPools = new Set<string>();
+}
+if (!store.metrics) {
+  store.metrics = {
+    poolCreations: 0,
+    poolLimitRejections: 0,
+    connectionLimitRejections: 0,
+  };
+}
 
 if (!globalForDb.__datagripApiDbStore) {
   globalForDb.__datagripApiDbStore = store;
@@ -105,6 +160,21 @@ export function registerConnectionConfig(
   const existing = store.configs.get(config.id);
   if (existing && existing.sessionId !== ownerSessionId) {
     throw new Error("Unauthorized: connection does not belong to the active session.");
+  }
+  if (!existing) {
+    const maxPerSession = getMaxConnectionsPerSession();
+    let sessionCount = 0;
+    for (const entry of store.configs.values()) {
+      if (entry.sessionId === ownerSessionId) {
+        sessionCount += 1;
+      }
+    }
+    if (sessionCount >= maxPerSession) {
+      store.metrics!.connectionLimitRejections += 1;
+      throw new HTTPException(429, {
+        message: `Maximum registered database connections per session (${maxPerSession}) reached.`,
+      });
+    }
   }
   const now = Date.now();
   store.configs.set(config.id, {
@@ -230,48 +300,72 @@ export function getPgPool(config: ServerConnectionConfig, database: string): PgP
   const existing = store.pgPools.get(key);
   if (existing) return existing;
 
-  const defaults = getPoolConfigDefaults();
-  const normalizedHost = normalizeHostString(config.host);
-  const hostIsIp = net.isIP(normalizedHost) !== 0;
-  const host = config.resolvedAddress
-    ? normalizeHostString(config.resolvedAddress)
-    : normalizedHost;
-  const ssl =
-    config.sslMode === "disable"
-      ? false
-      : {
-          rejectUnauthorized:
-            config.sslMode === "verify-full" || config.sslMode === "verify-ca",
-          ...(!hostIsIp ? { servername: config.host } : {}),
-        };
+  const creatingKey = `pg::${key}`;
+  if (store.creatingPools!.has(creatingKey)) {
+    throw new HTTPException(503, {
+      message: "Database pool initialization is already in progress.",
+    });
+  }
 
-  const pool = new PgPool({
-    host,
-    port: config.port,
-    database,
-    user: config.username,
-    password: config.password,
-    ssl,
-    max: defaults.maxConnections,
-    idleTimeoutMillis: defaults.idleTimeoutMillis,
-    connectionTimeoutMillis: defaults.connectionTimeoutMillis,
-    statement_timeout: defaults.statementTimeoutMs,
-    allowExitOnIdle: defaults.allowExitOnIdle,
-    options: "-c timezone=UTC",
-    // Return date/timestamp values as stored by PostgreSQL instead of letting
-    // node-postgres coerce them through the process-local timezone.
-    types: {
-      getTypeParser(oid: number, format?: "text" | "binary") {
-        if (oid === 1082 || oid === 1114 || oid === 1184) {
-          return (value: string) => value;
-        }
-        return pgTypes.getTypeParser(oid, format);
+  const maxPools = getMaxPoolsPerProcess();
+  if (store.pgPools.size + store.mysqlPools.size >= maxPools) {
+    store.metrics!.poolLimitRejections += 1;
+    throw new HTTPException(503, {
+      message: `Maximum database pool limit (${maxPools}) reached for this API process.`,
+    });
+  }
+
+  store.creatingPools!.add(creatingKey);
+  try {
+    const defaults = getPoolConfigDefaults();
+    const normalizedHost = normalizeHostString(config.host);
+    const hostIsIp = net.isIP(normalizedHost) !== 0;
+    const host = config.resolvedAddress
+      ? normalizeHostString(config.resolvedAddress)
+      : normalizedHost;
+    const ssl =
+      config.sslMode === "disable"
+        ? false
+        : {
+            rejectUnauthorized:
+              config.sslMode === "verify-full" || config.sslMode === "verify-ca",
+            ...(!hostIsIp ? { servername: config.host } : {}),
+          };
+
+    const pool = new PgPool({
+      host,
+      port: config.port,
+      database,
+      user: config.username,
+      password: config.password,
+      ssl,
+      max: defaults.maxConnections,
+      idleTimeoutMillis: defaults.idleTimeoutMillis,
+      connectionTimeoutMillis: defaults.connectionTimeoutMillis,
+      statement_timeout: defaults.statementTimeoutMs,
+      allowExitOnIdle: defaults.allowExitOnIdle,
+      options: "-c timezone=UTC",
+      // Return date/timestamp values as stored by PostgreSQL instead of letting
+      // node-postgres coerce them through the process-local timezone.
+      types: {
+        getTypeParser(oid: number, format?: "text" | "binary") {
+          if (oid === 1082 || oid === 1114 || oid === 1184) {
+            return (value: string) => value;
+          }
+          return pgTypes.getTypeParser(oid, format);
+        },
       },
-    },
-  });
+    });
 
-  store.pgPools.set(key, pool);
-  return pool;
+    store.pgPools.set(key, pool);
+    store.metrics!.poolCreations += 1;
+    return pool;
+  } catch (error) {
+    store.pgPools.delete(key);
+    throw error;
+  } finally {
+    store.creatingPools!.delete(creatingKey);
+  }
 }
 
 export function getMysqlPool(
@@ -283,45 +377,87 @@ export function getMysqlPool(
   const existing = store.mysqlPools.get(key);
   if (existing) return existing;
 
-  const defaults = getPoolConfigDefaults();
-  const normalizedHost = normalizeHostString(config.host);
-  const hostIsIp = net.isIP(normalizedHost) !== 0;
-  const host = config.resolvedAddress
-    ? normalizeHostString(config.resolvedAddress)
-    : normalizedHost;
-  const ssl =
-    config.sslMode === "disable"
-      ? undefined
-      : {
-          rejectUnauthorized:
-            config.sslMode === "verify-full" || config.sslMode === "verify-ca",
-          ...(!hostIsIp ? { servername: config.host } : {}),
-        };
+  const creatingKey = `mysql::${key}`;
+  if (store.creatingPools!.has(creatingKey)) {
+    throw new HTTPException(503, {
+      message: "Database pool initialization is already in progress.",
+    });
+  }
 
-  const pool = mysql.createPool({
-    host,
-    port: config.port,
-    database: database || undefined,
-    user: config.username,
-    password: config.password,
-    ssl,
-    allowPublicKeyRetrieval: config.sslMode === "disable",
-    connectionLimit: defaults.maxConnections,
-    maxIdle: defaults.maxConnections,
-    idleTimeout: defaults.idleTimeoutMillis,
-    connectTimeout: defaults.connectionTimeoutMillis,
-    supportBigNumbers: true,
-    bigNumberStrings: true,
-    timezone: "Z",
-    dateStrings: true,
-    jsonStrings: true,
-  });
-  pool.pool.on("connection", (connection) => {
-    connection.query("SET time_zone = '+00:00'");
-  });
+  const maxPools = getMaxPoolsPerProcess();
+  if (store.pgPools.size + store.mysqlPools.size >= maxPools) {
+    store.metrics!.poolLimitRejections += 1;
+    throw new HTTPException(503, {
+      message: `Maximum database pool limit (${maxPools}) reached for this API process.`,
+    });
+  }
 
-  store.mysqlPools.set(key, pool);
-  return pool;
+  store.creatingPools!.add(creatingKey);
+  try {
+    const defaults = getPoolConfigDefaults();
+    const normalizedHost = normalizeHostString(config.host);
+    const hostIsIp = net.isIP(normalizedHost) !== 0;
+    const host = config.resolvedAddress
+      ? normalizeHostString(config.resolvedAddress)
+      : normalizedHost;
+    const ssl =
+      config.sslMode === "disable"
+        ? undefined
+        : {
+            rejectUnauthorized:
+              config.sslMode === "verify-full" || config.sslMode === "verify-ca",
+            ...(!hostIsIp ? { servername: config.host } : {}),
+          };
+
+    const pool = mysql.createPool({
+      host,
+      port: config.port,
+      database: database || undefined,
+      user: config.username,
+      password: config.password,
+      ssl,
+      allowPublicKeyRetrieval: config.sslMode === "disable",
+      connectionLimit: defaults.maxConnections,
+      maxIdle: defaults.maxConnections,
+      idleTimeout: defaults.idleTimeoutMillis,
+      connectTimeout: defaults.connectionTimeoutMillis,
+      supportBigNumbers: true,
+      bigNumberStrings: true,
+      timezone: "Z",
+      dateStrings: true,
+      jsonStrings: true,
+    });
+    pool.pool.on("connection", (connection) => {
+      connection.query("SET time_zone = '+00:00'");
+    });
+
+    store.mysqlPools.set(key, pool);
+    store.metrics!.poolCreations += 1;
+    return pool;
+  } catch (error) {
+    store.mysqlPools.delete(key);
+    throw error;
+  } finally {
+    store.creatingPools!.delete(creatingKey);
+  }
+}
+
+async function endPoolsDeterministically(
+  pools: Array<{ end(): Promise<unknown> }>,
+  timeoutMs: number = POOL_SHUTDOWN_TIMEOUT_MS,
+): Promise<void> {
+  if (pools.length === 0) return;
+  await Promise.allSettled(
+    pools.map((pool) =>
+      Promise.race([
+        pool.end().catch(() => {}),
+        new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, timeoutMs);
+          if (typeof t.unref === "function") t.unref();
+        }),
+      ]),
+    ),
+  );
 }
 
 export async function closePoolsForDatabase(
@@ -329,54 +465,69 @@ export async function closePoolsForDatabase(
   database: string,
 ): Promise<void> {
   const key = `${connectionId}::${database}`;
+  const detached: Array<{ end(): Promise<unknown> }> = [];
   const pgPool = store.pgPools.get(key);
   if (pgPool) {
-    await pgPool.end().catch(() => {});
     store.pgPools.delete(key);
+    detached.push(pgPool);
   }
   const mysqlPool = store.mysqlPools.get(key);
   if (mysqlPool) {
-    await mysqlPool.end().catch(() => {});
     store.mysqlPools.delete(key);
+    detached.push(mysqlPool);
   }
+  await endPoolsDeterministically(detached);
 }
 
 export async function closePoolsForConnection(connectionId: string): Promise<void> {
+  const detached: Array<{ end(): Promise<unknown> }> = [];
   for (const [key, pool] of store.pgPools.entries()) {
     if (key.startsWith(`${connectionId}::`)) {
-      await pool.end().catch(() => {});
       store.pgPools.delete(key);
+      detached.push(pool);
     }
   }
   for (const [key, pool] of store.mysqlPools.entries()) {
     if (key.startsWith(`${connectionId}::`)) {
-      await pool.end().catch(() => {});
       store.mysqlPools.delete(key);
+      detached.push(pool);
     }
   }
+  await endPoolsDeterministically(detached);
 }
 
 export async function closeAllPools(): Promise<void> {
-  for (const [key, pool] of store.pgPools.entries()) {
-    await pool.end().catch(() => {});
-    store.pgPools.delete(key);
-  }
-  for (const [key, pool] of store.mysqlPools.entries()) {
-    await pool.end().catch(() => {});
-    store.mysqlPools.delete(key);
-  }
+  const detached: Array<{ end(): Promise<unknown> }> = [
+    ...store.pgPools.values(),
+    ...store.mysqlPools.values(),
+  ];
+  store.pgPools.clear();
+  store.mysqlPools.clear();
   store.configs.clear();
+  await endPoolsDeterministically(detached);
 }
 
 export function getPoolStats(): {
   registeredConnections: number;
   pgPools: number;
   mysqlPools: number;
+  totalPools: number;
+  maxPoolsPerProcess: number;
+  maxConnectionsPerSession: number;
+  poolCreations: number;
+  poolLimitRejections: number;
+  connectionLimitRejections: number;
 } {
   return {
     registeredConnections: store.configs.size,
     pgPools: store.pgPools.size,
     mysqlPools: store.mysqlPools.size,
+    totalPools: store.pgPools.size + store.mysqlPools.size,
+    maxPoolsPerProcess: getMaxPoolsPerProcess(),
+    maxConnectionsPerSession: getMaxConnectionsPerSession(),
+    poolCreations: store.metrics!.poolCreations,
+    poolLimitRejections: store.metrics!.poolLimitRejections,
+    connectionLimitRejections: store.metrics!.connectionLimitRejections,
   };
 }
 

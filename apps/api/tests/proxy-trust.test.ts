@@ -208,5 +208,41 @@ describe("Proxy Trust & Client IP Security", () => {
         DATAGRIP_TRUSTED_PROXIES: "127.0.0.1,not-a-valid-ip",
       }),
     ).toThrow(/DATAGRIP_TRUSTED_PROXIES/);
+
+    expect(() =>
+      validateEnv({
+        DATAGRIP_TRUST_PROXY: "true",
+        DATAGRIP_TRUSTED_PROXIES: "   ",
+      }),
+    ).toThrow(/DATAGRIP_TRUSTED_PROXIES/);
+  });
+
+  it("handles trusted external reverse proxy (e.g. Cloudflare Tunnel) with multi-hop IPv4/IPv6 and forged X-Real-IP", () => {
+    process.env.DATAGRIP_TRUST_PROXY = "true";
+    process.env.DATAGRIP_TRUSTED_PROXIES = "172.30.0.10,198.41.128.0/17,2400:cb00::/32";
+
+    // Trusted external proxy chain: forged client XFF, real client IPv4, Cloudflare edge, Nginx
+    const headers = new Headers({
+      "x-forwarded-for": "1.2.3.4, 203.0.113.77, 198.41.130.5",
+      "x-real-ip": "9.9.9.9",
+      "x-forwarded-proto": "https",
+    });
+    expect(resolveClientIp(headers, "172.30.0.10")).toBe("203.0.113.77");
+    expect(resolveTrustedForwardedProto(headers, "172.30.0.10")).toBe("https:");
+
+    // Trusted external proxy chain with IPv6 client and IPv6 Cloudflare hop
+    const v6Headers = new Headers({
+      "x-forwarded-for": "2001:db8:abcd::1, 2400:cb00::1234",
+      "x-real-ip": "192.0.2.1",
+    });
+    expect(resolveClientIp(v6Headers, "172.30.0.10")).toBe("2001:db8:abcd:0:0:0:0:1");
+
+    // Forged X-Real-IP when X-Forwarded-For is absent from an untrusted peer
+    const forgedRealIp = new Headers({
+      "x-real-ip": "203.0.113.1",
+      "x-forwarded-proto": "https",
+    });
+    expect(resolveClientIp(forgedRealIp, "198.51.100.88")).toBe("198.51.100.88");
+    expect(resolveTrustedForwardedProto(forgedRealIp, "198.51.100.88")).toBeNull();
   });
 });

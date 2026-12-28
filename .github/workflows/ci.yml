@@ -121,10 +121,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-      - name: Validate Compose rejects missing NEXT_PUBLIC_API_URL
+      - name: Validate Compose rejects missing NEXT_PUBLIC_API_URL or DATAGRIP_CORS_ORIGINS
         run: |
-          if NEXT_PUBLIC_API_URL="" docker compose --profile proxy config >/dev/null 2>&1; then
+          if NEXT_PUBLIC_API_URL="" DATAGRIP_CORS_ORIGINS=http://127.0.0.1:8080 docker compose --profile proxy config >/dev/null 2>&1; then
             echo "ERROR: docker compose config should fail without NEXT_PUBLIC_API_URL"
+            exit 1
+          fi
+          if NEXT_PUBLIC_API_URL=/ DATAGRIP_CORS_ORIGINS="" docker compose --profile proxy config >/dev/null 2>&1; then
+            echo "ERROR: docker compose config should fail without DATAGRIP_CORS_ORIGINS"
             exit 1
           fi
       - name: Build and start full Docker Compose stack (redis, api, web, proxy)

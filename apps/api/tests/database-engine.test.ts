@@ -9,6 +9,8 @@ import {
   executeManagedQuery,
   getAdapterForConfig,
   getConnectionConfig,
+  getMysqlPool,
+  getPgPool,
   getPoolConfigDefaults,
   getPoolStats,
   MysqlAdapter,
@@ -381,5 +383,110 @@ describe("Transaction Lifecycle & Query Cancellation", () => {
     // Cleanup verification
     await rollbackManagedTransaction("missing-tx", "sess-1").catch(() => {});
     expect(getPoolStats().pgPools).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("Database Resource Limits & Deterministic Pool Lifecycle", () => {
+  const prevMaxPools = process.env.DATAGRIP_MAX_POOLS_PER_PROCESS;
+  const prevMaxConns = process.env.DATAGRIP_MAX_CONNECTIONS_PER_SESSION;
+
+  afterEach(() => {
+    if (prevMaxPools === undefined) {
+      delete process.env.DATAGRIP_MAX_POOLS_PER_PROCESS;
+    } else {
+      process.env.DATAGRIP_MAX_POOLS_PER_PROCESS = prevMaxPools;
+    }
+    if (prevMaxConns === undefined) {
+      delete process.env.DATAGRIP_MAX_CONNECTIONS_PER_SESSION;
+    } else {
+      process.env.DATAGRIP_MAX_CONNECTIONS_PER_SESSION = prevMaxConns;
+    }
+  });
+
+  it("enforces per-session registered connection limits and allows updating existing connections", () => {
+    process.env.DATAGRIP_MAX_CONNECTIONS_PER_SESSION = "2";
+    const beforeRejections = getPoolStats().connectionLimitRejections;
+
+    registerConnectionConfig({ ...pgConfig, id: "lim-1" }, "sess-lim-a");
+    registerConnectionConfig({ ...pgConfig, id: "lim-2" }, "sess-lim-a");
+    // Updating an existing connection ID for the same session must succeed
+    registerConnectionConfig({ ...pgConfig, id: "lim-2", name: "Updated" }, "sess-lim-a");
+
+    // 3rd distinct connection for same session must fail with 429 HTTPException
+    let caught: unknown;
+    try {
+      registerConnectionConfig({ ...pgConfig, id: "lim-3" }, "sess-lim-a");
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as { status?: number }).status).toBe(429);
+    expect((caught as Error).message).toMatch(/Maximum registered database connections/i);
+    expect(getPoolStats().connectionLimitRejections).toBe(beforeRejections + 1);
+
+    // Another session still has its own quota
+    expect(() =>
+      registerConnectionConfig({ ...pgConfig, id: "lim-b-1" }, "sess-lim-b"),
+    ).not.toThrow();
+  });
+
+  it("enforces per-process pool limits across PostgreSQL, MySQL, and MariaDB and reuses existing pools", async () => {
+    process.env.DATAGRIP_MAX_POOLS_PER_PROCESS = "2";
+    const beforePoolRejections = getPoolStats().poolLimitRejections;
+
+    const p1 = getPgPool({ ...pgConfig, id: "pool-pg-1" }, "db1");
+    const p1Again = getPgPool({ ...pgConfig, id: "pool-pg-1" }, "db1");
+    expect(p1Again).toBe(p1);
+
+    const m1 = getMysqlPool({ ...mariadbConfig, id: "pool-maria-1" }, "db1");
+    expect(m1).toBeDefined();
+    expect(getPoolStats().totalPools).toBe(2);
+
+    // 3rd pool exceeds limit
+    let caught: unknown;
+    try {
+      getPgPool({ ...pgConfig, id: "pool-pg-2" }, "db2");
+    } catch (err) {
+      caught = err;
+    }
+    expect((caught as { status?: number }).status).toBe(503);
+    expect((caught as Error).message).toMatch(/Maximum database pool limit/i);
+    expect(getPoolStats().poolLimitRejections).toBe(beforePoolRejections + 1);
+
+    // Closing one connection frees capacity for a new pool
+    await removeConnectionConfig("pool-pg-1", "unused-session");
+    expect(getPoolStats().totalPools).toBe(1);
+    expect(() => getPgPool({ ...pgConfig, id: "pool-pg-2" }, "db2")).not.toThrow();
+    expect(getPoolStats().totalPools).toBe(2);
+  });
+
+  it("leaves no stale registry entries if pool creation fails", () => {
+    const badConfig = {
+      ...pgConfig,
+      id: "bad-host-pool",
+      host: "169.254.169.254", // blocked metadata IP
+    };
+    expect(() => getPgPool(badConfig, "db1")).toThrow(/blocked/i);
+    expect(getGlobalDbStore().pgPools.has("bad-host-pool::db1")).toBe(false);
+    expect(getPoolStats().totalPools).toBe(0);
+  });
+
+  it("detaches and closes pools deterministically even if pool.end() rejects", async () => {
+    let endCalls = 0;
+    getGlobalDbStore().pgPools.set("det-1::db1", {
+      end: async () => {
+        endCalls += 1;
+        throw new Error("socket already closed");
+      },
+    });
+    getGlobalDbStore().mysqlPools.set("det-2::db1", {
+      end: async () => {
+        endCalls += 1;
+      },
+    });
+
+    await closeAllPools();
+    expect(endCalls).toBe(2);
+    expect(getPoolStats().totalPools).toBe(0);
   });
 });

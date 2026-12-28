@@ -6,6 +6,7 @@ import { closeRedisClient } from "./services/redis.service";
 import {
   createSessionCleanupCoordinator,
   type SessionCleanupCoordinator,
+  setActiveSessionCleanupCoordinator,
 } from "./services/session-cleanup.service";
 import { logger } from "./utils/logger";
 
@@ -29,6 +30,7 @@ export function startServer(): RunningApiServer {
     sessionCleanupCoordinator = createSessionCleanupCoordinator({
       redisUrl: env.REDIS_URL,
     });
+    setActiveSessionCleanupCoordinator(sessionCleanupCoordinator);
     void sessionCleanupCoordinator.start();
   }
 
@@ -56,6 +58,7 @@ export function startServer(): RunningApiServer {
     try {
       server.stop();
       await sessionCleanupCoordinator?.stop();
+      setActiveSessionCleanupCoordinator(null);
       const cleanedTransactions = await cleanupAllManagedState();
       await closeAllPools();
       await closeRedisClient();

@@ -12,6 +12,10 @@ import {
   type RuntimeMemorySummary,
 } from "../repositories/health.repository";
 import { checkRedisHealth } from "./redis.service";
+import {
+  getSessionCleanupHealth,
+  type SessionCleanupHealth,
+} from "./session-cleanup.service";
 
 export interface LivenessPayload {
   ok: true;
@@ -41,6 +45,7 @@ export interface ReadinessPayload {
     redis: ReadinessCheck;
   };
   memoryStore: RuntimeMemorySummary;
+  sessionCleanup: SessionCleanupHealth | null;
   timestamp: string;
 }
 
@@ -110,6 +115,7 @@ export async function getReadinessStatus(): Promise<ReadinessPayload> {
       redis: redisCheck,
     },
     memoryStore: getRuntimeMemorySummary(),
+    sessionCleanup: getSessionCleanupHealth(),
     timestamp: new Date().toISOString(),
   };
 }

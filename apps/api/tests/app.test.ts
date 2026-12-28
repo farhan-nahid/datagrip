@@ -120,4 +120,40 @@ describe("Hono Application & Health Endpoints", () => {
     });
     expect(blockedRes.headers.get("access-control-allow-origin")).toBeNull();
   });
+
+  it("supports multiple explicit origins, rejects programmatic wildcards, and supports same-origin vs dedicated API domain", async () => {
+    const app = createApp({
+      corsOrigins: ["https://app.example.com", "https://admin.example.com", "*"],
+    });
+
+    const multiRes = await app.request("/health", {
+      headers: { Origin: "https://admin.example.com" },
+    });
+    expect(multiRes.headers.get("access-control-allow-origin")).toBe(
+      "https://admin.example.com",
+    );
+    expect(multiRes.headers.get("access-control-allow-credentials")).toBe("true");
+
+    const wildcardRejected = await app.request("/health", {
+      headers: { Origin: "https://unlisted.example.com" },
+    });
+    expect(wildcardRejected.headers.get("access-control-allow-origin")).toBeNull();
+
+    // Dedicated API-domain preflight & credentialed request
+    const apiDomainPreflight = await app.request("/api/auth/session", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://app.example.com",
+        Host: "api.example.com",
+        "Access-Control-Request-Method": "POST",
+      },
+    });
+    expect(apiDomainPreflight.status).toBe(204);
+    expect(apiDomainPreflight.headers.get("access-control-allow-origin")).toBe(
+      "https://app.example.com",
+    );
+    expect(apiDomainPreflight.headers.get("access-control-allow-credentials")).toBe(
+      "true",
+    );
+  });
 });
