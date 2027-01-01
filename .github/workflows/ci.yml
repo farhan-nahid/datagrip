@@ -112,7 +112,7 @@ jobs:
           path: apps/web/.next
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   docker-smoke:
     name: Docker Compose full-stack smoke test
@@ -380,6 +380,13 @@ jobs:
         with:
           name: next-build
           path: apps/web/.next
+      - name: Validate Next.js build artifact
+        run: |
+          if [ ! -s "apps/web/.next/BUILD_ID" ]; then
+            echo "ERROR: apps/web/.next/BUILD_ID is missing or empty after downloading next-build artifact"
+            exit 1
+          fi
+          echo "Verified Next.js BUILD_ID: $(cat apps/web/.next/BUILD_ID)"
       - name: Install Playwright browsers and OS dependencies
         run: bunx playwright install --with-deps chromium firefox webkit
       - name: Run Playwright E2E
