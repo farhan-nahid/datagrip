@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+apps/*/node_modules
+packages/*/node_modules
+apps/web/.next
+apps/api/dist
+test-results
+playwright-report
+*.tsbuildinfo

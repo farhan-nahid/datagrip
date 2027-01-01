@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
   workflow_dispatch:
 
@@ -39,8 +39,10 @@ jobs:
         run: bun run lint
       - name: Typecheck
         run: bun run typecheck
-      - name: Unit tests
+      - name: Unit tests (web)
         run: bun run test:unit
+      - name: Unit tests (api)
+        run: bun --filter @datagrip/api test
 
   audit:
     name: Dependency security audit
@@ -82,23 +84,173 @@ jobs:
             ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Build
-        run: bun run build
+      - name: Verify production web build fails without NEXT_PUBLIC_API_URL
+        run: |
+          if NEXT_PUBLIC_API_URL="" bun run build:web 2>/dev/null; then
+            echo "ERROR: build:web should fail when NEXT_PUBLIC_API_URL is empty"
+            exit 1
+          fi
+      - name: Verify same-origin web build (NEXT_PUBLIC_API_URL=/)
+        run: bun run build:web
+        env:
+          NEXT_PUBLIC_API_URL: /
+      - name: Build web (with standalone API URL)
+        run: |
+          if [ -z "${NEXT_PUBLIC_API_URL}" ]; then
+            echo "NEXT_PUBLIC_API_URL must be set for production web build"
+            exit 1
+          fi
+          bun run build:web
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:4000
+      - name: Build API
+        run: bun run build:api
       - name: Upload Next.js build artifact
         uses: actions/upload-artifact@v7
         with:
           name: next-build
-          path: .next
+          path: apps/web/.next
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
+
+  docker-smoke:
+    name: Docker Compose full-stack smoke test
+    needs: [quality]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_API_URL: /
+      DATAGRIP_CORS_ORIGINS: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate Compose rejects missing NEXT_PUBLIC_API_URL or DATAGRIP_CORS_ORIGINS
+        run: |
+          echo "Checking that Compose rejects empty NEXT_PUBLIC_API_URL..."
+          if NEXT_PUBLIC_API_URL="" docker compose --profile proxy config >/dev/null 2>&1; then
+            echo "ERROR: docker compose config should fail without NEXT_PUBLIC_API_URL"
+            exit 1
+          fi
+          echo "Checking that Compose rejects empty DATAGRIP_CORS_ORIGINS..."
+          if DATAGRIP_CORS_ORIGINS="" docker compose --profile proxy config >/dev/null 2>&1; then
+            echo "ERROR: docker compose config should fail without DATAGRIP_CORS_ORIGINS"
+            exit 1
+          fi
+      - name: Build and start full Docker Compose stack (redis, api, web, proxy)
+        run: docker compose --profile proxy up -d --build --wait
+      - name: Verify non-root execution, Redis isolation, proxy routing, CSRF, and Redis persistence
+        run: |
+          set -euo pipefail
+          COOKIE_JAR=""
+          cleanup() {
+            if [ -n "${COOKIE_JAR}" ] && [ -f "${COOKIE_JAR}" ]; then
+              rm -f "${COOKIE_JAR}"
+            fi
+          }
+          trap cleanup EXIT
+
+          echo "1/8 Verifying non-root execution for api and web containers..."
+          API_UID=$(docker compose --profile proxy exec -T api id -u)
+          WEB_UID=$(docker compose --profile proxy exec -T web id -u)
+          if [ "$API_UID" = "0" ] || [ "$WEB_UID" = "0" ]; then
+            echo "ERROR: Expected non-root UIDs, got api=$API_UID web=$WEB_UID"
+            exit 1
+          fi
+
+          echo "2/8 Verifying Redis is isolated with no published host ports..."
+          REDIS_PORTS=$(docker inspect "$(docker compose --profile proxy ps -q redis)" --format '{{json .NetworkSettings.Ports}}')
+          if echo "$REDIS_PORTS" | grep -q '"HostPort"'; then
+            echo "ERROR: Redis must not publish host ports, got: $REDIS_PORTS"
+            exit 1
+          fi
+
+          echo "3/8 Verifying proxy routing and health endpoints..."
+          ROOT_CODE=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/)
+          if [ "$ROOT_CODE" != "200" ]; then
+            echo "ERROR: GET / expected HTTP 200, got HTTP $ROOT_CODE"
+            exit 1
+          fi
+          HEALTH_CODE=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/health)
+          if [ "$HEALTH_CODE" != "200" ]; then
+            echo "ERROR: GET /health expected HTTP 200, got HTTP $HEALTH_CODE"
+            exit 1
+          fi
+          READY_CODE=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/health/ready)
+          if [ "$READY_CODE" != "200" ]; then
+            echo "ERROR: GET /health/ready expected HTTP 200, got HTTP $READY_CODE"
+            exit 1
+          fi
+
+          echo "4/8 Verifying CSRF protection rejects untrusted Origin..."
+          BAD_CODE=$(curl -sS -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:8080/api/auth/session -H "Origin: http://evil.example.com")
+          if [ "$BAD_CODE" != "403" ]; then
+            echo "ERROR: POST /api/auth/session with untrusted Origin expected HTTP 403, got HTTP $BAD_CODE"
+            exit 1
+          fi
+
+          echo "5/8 Verifying session creation succeeds with trusted Origin..."
+          COOKIE_JAR=$(mktemp)
+          GOOD_CODE=$(curl -sS -o /dev/null -w "%{http_code}" -c "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/auth/session -H "Origin: http://127.0.0.1:8080")
+          if [ "$GOOD_CODE" != "200" ]; then
+            echo "ERROR: POST /api/auth/session with trusted Origin expected HTTP 200, got HTTP $GOOD_CODE"
+            exit 1
+          fi
+
+          echo "6/8 Verifying Redis session persistence across Redis restart..."
+          docker compose --profile proxy restart redis
+          REDIS_READY=0
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
+              REDIS_READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$REDIS_READY" != "1" ]; then
+            echo "ERROR: Timed out after 20s waiting for /health/ready after Redis restart"
+            curl -sS -w "\nHTTP %{http_code}\n" http://127.0.0.1:8080/health/ready || true
+            exit 1
+          fi
+          AFTER_RESTART=$(curl -sS -o /dev/null -w "%{http_code}" -b "$COOKIE_JAR" http://127.0.0.1:8080/api/auth/session)
+          if [ "$AFTER_RESTART" != "200" ]; then
+            echo "ERROR: GET /api/auth/session after Redis restart expected HTTP 200, got HTTP $AFTER_RESTART"
+            exit 1
+          fi
+
+          echo "7/8 Verifying unrelated container on Compose network cannot spoof X-Forwarded-Proto..."
+          NET_NAME="$(docker compose --profile proxy ps -q api | xargs docker inspect --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' | awk '{print $1}')"
+          SPOOF_PROTO_CODE=$(docker run --rm --network "$NET_NAME" oven/bun:1-alpine bun -e "const r = await fetch('http://api:4000/api/auth/session', { method: 'POST', headers: { Host: '127.0.0.1:8080', Origin: 'https://127.0.0.1:8080', 'X-Forwarded-Proto': 'https' } }); console.log(r.status);")
+          if [ "$SPOOF_PROTO_CODE" != "403" ]; then
+            echo "ERROR: Spoofed X-Forwarded-Proto expected HTTP 403, got HTTP $SPOOF_PROTO_CODE"
+            exit 1
+          fi
+
+          echo "8/8 Verifying unrelated container on Compose network cannot bypass rate limit via X-Forwarded-For..."
+          RATE_STATUS=$(docker run --rm --network "$NET_NAME" oven/bun:1-alpine bun -e "let last = 0; for (let i = 1; i <= 61; i++) { const r = await fetch('http://api:4000/api/auth/session', { headers: { 'X-Forwarded-For': '203.0.113.' + i } }); last = r.status; } console.log(last);")
+          if [ "$RATE_STATUS" != "429" ]; then
+            echo "ERROR: Rate limit check with spoofed X-Forwarded-For expected HTTP 429, got HTTP $RATE_STATUS"
+            exit 1
+          fi
+          echo "All Docker Compose smoke-test assertions passed."
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose --profile proxy down -v
 
   integration:
-    name: Database integration tests
+    name: Database & Redis integration tests
     needs: [quality]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       postgres:
         image: postgres:18-alpine
         env:
@@ -154,8 +306,13 @@ jobs:
             ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Run database integration tests (PostgreSQL 18, MySQL 8.4, MariaDB 11)
+      - name: Run database integration tests (PostgreSQL 18, MySQL 8.4, MariaDB 11 - web)
         run: bun run test:integration
+      - name: Run database & Redis integration tests (PostgreSQL 18, MySQL 8.4, MariaDB 11, Redis 7 - api)
+        run: bun --filter @datagrip/api test:integration
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+          DATAGRIP_DEPLOYMENT_MODE: distributed
 
   e2e:
     name: Playwright E2E (Chromium, Firefox, WebKit)
@@ -222,20 +379,28 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: next-build
-          path: .next
+          path: apps/web/.next
+      - name: Validate Next.js build artifact
+        run: |
+          if [ ! -s "apps/web/.next/BUILD_ID" ]; then
+            echo "ERROR: apps/web/.next/BUILD_ID is missing or empty after downloading next-build artifact"
+            exit 1
+          fi
+          echo "Verified Next.js BUILD_ID: $(cat apps/web/.next/BUILD_ID)"
       - name: Install Playwright browsers and OS dependencies
         run: bunx playwright install --with-deps chromium firefox webkit
       - name: Run Playwright E2E
         run: bun run test:e2e
         env:
           CI: "true"
-          DATAGRIP_DEPLOYMENT_MODE: "single-instance"
+          DATAGRIP_DEPLOYMENT_MODE: single-instance
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:4000
       - name: Upload Playwright HTML report
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
-          path: playwright-report
+          path: apps/web/playwright-report
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload Playwright failure traces and screenshots
@@ -243,6 +408,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-test-results
-          path: test-results
+          path: apps/web/test-results
           if-no-files-found: ignore
           retention-days: 7
